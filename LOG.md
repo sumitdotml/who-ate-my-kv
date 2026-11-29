@@ -1,0 +1,67 @@
+# Project Log
+
+Running notes on what I changed, what I actually measured, and what tripped me up while building `who-ate-my-kv`. Newest entries go at the top, timestamped in JST (`UTC+9`).
+
+I'm keeping this somewhere between a changelog and a lab notebook. The idea is to capture why I made a call and what numbers actually came back, without turning it into a raw terminal dump.
+
+---
+
+## 2026-11-29
+
+### 14:15 JST - Built 10-turn counting script and passed L4 dry run (8/8 checks)
+
+- Built [scripts/run_ten_turn.py](scripts/run_ten_turn.py) to run one deterministic 10-turn Method A session (`2,048` start, `+512`/turn = `128` generated + `384` new tokens, reaching `6,656` prompt tokens on Turn 10) across counterbalanced `ON/OFF`, `OFF/ON`, `ON/OFF` repeats with fresh `vllm serve` restarts between arms.
+- Reused the two-turn helpers by renaming `build_turn2_and_expected_cache` to `build_next_turn_and_expected_cache` in [scripts/run_two_turn.py](scripts/run_two_turn.py), adding full `Args:` / `Returns:` docstrings across both scripts, and passing `send_turn_fn` as a `Callable` so `--self-test` verifies all 10 turns locally on macOS with zero GPU cost.
+- Ran a 1-repeat dry run (`20` requests) on Colab L4 (`7.0 GiB` KV cap -> `65,536` exact token slots on both arms). All 8 checks passed:
+  - `cached_tokens` climbed token-for-token as predicted (`0 -> 2,160 -> 2,672 -> ... -> 6,256`) on `apc_on` and stayed `0` on `apc_off`, with 100% paired prompt SHA-256 and greedy output token-ID agreement and `0` preemptions.
+  - `prefill_kv_computed_tokens` stayed flat at `400` (`16` uncached reply tail + `384` new tokens) across Turns 2--10 on `apc_on`, while `apc_off` climbed linearly to `6,656`.
+  - By Turn 10 on L4, Cache ON cut prefill time 11.0x (`257.97 ms -> 23.53 ms`) and TTFT 4.7x (`294.97 ms -> 63.09 ms`).
+  - Neat detail in the L4 dry run: even with a flat `400` newly computed tokens on Turns 2--10, `apc_on` prefill time still crept up gently from `16.75 ms` (T02) to `23.53 ms` (T10), about `+0.85 ms` per turn, because those `400` new query tokens still attend over the growing cached KV history (`2,560 -> 6,656`).
+- Tried to launch Colab A100-40GB for the 3-repeat (60-request) timed run, and both Standard and `--high-mem` A100 shapes returned `503 Service Unavailable`. Holding the published 60-request run until A100 capacity reopens so GPU classes stay unmixed.
+
+## 2026-11-27
+
+### 08:52 JST - Passed Method A two-turn check on Colab L4 (13/13 checks)
+
+- Built [scripts/run_two_turn.py](scripts/run_two_turn.py) with a local `--self-test` mode so I could test the core mechanics (Method A prompt assembly, non-mutating broken-prefix copy, and Prometheus `/metrics` odometer deltas) on macOS before spending any GPU time.
+- Caught two small Python bugs locally before touching the GPU: assigning `mutated_ids = prompt_ids` without `.copy()` mutated the original warm prompt in place, and subtracting dicts with `collections.Counter` silently dropped zero-valued deltas like `preemptions = 0`.
+- Ran the full two-turn check on Colab L4 with `vllm==0.34.0` and `7.0 GiB` KV budget (`65,536` exact token slots on both arms). All 13 checks passed ([results/two_turn_l4/summary.json](results/two_turn_l4/summary.json), [results.jsonl](results/two_turn_l4/results.jsonl), [vllm_apc_on.log](results/two_turn_l4/vllm_apc_on.log), [vllm_apc_off.log](results/two_turn_l4/vllm_apc_off.log)):
+  - Streaming `return_token_ids=True` returned all 128 exact output token IDs (`M1`) cleanly, and both paired `prompt_sha256` and greedy `output_token_ids_sha256` matched 100% between APC ON and APC OFF.
+  - On `turn2_warm` (2,560 prompt tokens) with APC ON, vLLM hit `2,160` cached tokens and computed exactly `400` new KV tokens (`prefill_kv_computed_tokens`), cutting prefill time 4.2x (`72.03 ms -> 16.97 ms`) and TTFT from `105.66 ms -> 51.82 ms`.
+  - Queue wait stayed ~`0.03 ms` across all 6 requests, preemptions stayed `0`, and swapping token 0 snapped `turn2_broken` right back to Cache OFF speed (`70.17 ms` prefill, `105.91 ms` TTFT).
+  - Across all 6 rows, `TTFT - prefill` stayed steady at ~`34--35 ms` (the fixed L4 floor for HTTP/SSE, scheduling, and decoding the first token).
+
+## 2026-11-25
+
+### 16:40 JST - Live `curl` tinker caught the `2,160` vs. `2,176` last-token cache boundary
+
+- Booted Colab L4 interactively in tmux and poked `vllm==0.34.0` directly with raw `curl` calls before writing the two-turn harness. Also added `set -g mouse on` and `history-limit 50000` to [scripts/setup_colab.sh](scripts/setup_colab.sh) after noticing tmux scroll wasn't enabled.
+- Verified `"return_token_ids": true` works natively on `/v1/completions`, and pulled the exact Prometheus `/metrics` names (`vllm:request_queue_time_seconds`, `vllm:request_prefill_time_seconds`, `vllm:request_prefill_kv_computed_tokens`, `vllm:prefix_cache_hits_total`, `vllm:num_preemptions_total`).
+- Ran into a great surprise on Turn 2 warm (`2,048` prompt + `128` generated + `384` suffix). I expected `2,176` cached tokens (`136` blocks of 16), and vLLM returned **`2,160`** (`135` blocks). The reason is straightforward once you trace the decode loop: on step 127, vLLM feeds `out_127`, samples `out_128`, hits `max_tokens=128`, and stops immediately without ever running a forward pass on `out_128`. So only `2,048 + 127 = 2,175` tokens ever get KV vectors written, leaving Block 135 at `15/16` (1 token short of a full hashable block).
+- Verified block-level chained hashing live on the same Turn 2 prompt: mutating token 0 gave `cached_tokens = 0`, while leaving tokens `0..15` intact and mutating token 16 gave `cached_tokens = 16` (only Block 0 survived). Updated the expected-cache formula to `floor((prev_prompt + prev_out - 1) / 16) * 16`.
+
+## 2026-11-23
+
+### 21:36 JST - Automated Colab VM boot and tmux setup
+
+- Put together [scripts/setup_colab.sh](scripts/setup_colab.sh) and [scripts/boot.sh](scripts/boot.sh) so bringing up a fresh GPU box is just one command (`./scripts/boot.sh L4 vllm-dev`).
+- Colab VMs are ephemeral --- stopping a session wipes `/content` cleanly --- so manually reinstalling packages and re-tweaking my shell every single time would get old very quickly. `setup_colab.sh` uses `uv` to build `/content/vllm-venv` and install pinned `vllm==0.34.0` plus `httpx>=0.27` in about 45 seconds.
+- Had the bootstrap script write `/root/.tmux.conf` automatically on every boot with `Ctrl-s` as the prefix key (my local setup already uses `Ctrl-a`) and 1-based window and pane numbering. I also added `stty -ixon` to `/root/.bashrc` so terminal flow control doesn't freeze the screen whenever I hit `Ctrl-s`.
+- Ran into an annoying Colab SSH quirk while testing. Opening a second `colab ssh` tunnel at the same time fails with HTTP 429, so any multitasking on the remote VM has to live inside one `tmux` session over a single SSH connection.
+
+### 21:13 JST - Smoke test passed on Colab L4
+
+- Ran [scripts/smoke_vllm.py](scripts/smoke_vllm.py) on a Colab NVIDIA L4 (22.5 GiB) with `vllm==0.34.0`, `torch==2.14.0+cu132`, `transformers==5.22.2`, and `Qwen/Qwen3-0.6B` in BF16 (Hugging Face commit `c1899de289a04d12100db370d81485cdf75e47ca`, `--block-size 16`, `--max-model-len 16384`). These are strictly L4 sanity checks with 32 generated tokens per turn, not the final A100 timed runs.
+- Good news on the capacity math. For this model, each token takes 114,688 bytes in the KV cache (the GPU memory holding saved attention keys and values from earlier tokens, from `2 x 28 layers x 8 KV heads x 128 head_dim x 2 bytes`). Passing `--kv-cache-memory-bytes 7516192768` (7.0 GiB) gave me 65,536 exact KV token slots (4,096 blocks of 16 tokens) in vLLM's startup log on both arms, matching the hand math down to the single token.
+- Also confirmed the two plumbing details I didn't want to guess about. Enabling `--enable-prompt-tokens-details` on the server and `stream_options.include_usage=true` on requests makes vLLM return exact `cached_tokens` cleanly on every response, and greedy outputs (`temperature=0`, always picking the top token) matched identically between Automatic Prefix Caching (APC) ON and OFF across all three requests.
+- Raw results are saved in [results/smoke_l4/smoke_summary.json](results/smoke_l4/smoke_summary.json), [vllm_apc_on.log](results/smoke_l4/vllm_apc_on.log), and [vllm_apc_off.log](results/smoke_l4/vllm_apc_off.log). Time to first token (TTFT, measured from client send to the first non-empty output chunk) did what it was supposed to do:
+  - Turn 1 cold (2,048 prompt tokens, 32 output): 0 cached tokens on both arms, TTFT 82.47 ms (ON) vs. 81.57 ms (OFF).
+  - Turn 2 warm (2,560 prompt tokens reusing Turn 1's 2,048-token prefix): 2,048 cached tokens (80.0%) with APC ON vs. 0 with APC OFF, TTFT 54.97 ms (ON) vs. 102.11 ms (OFF).
+  - Turn 2 broken prefix (same 2,560 tokens with token 0 changed): 0 cached tokens on both arms, TTFT 102.77 ms (ON) vs. 103.27 ms (OFF).
+- Startup overhead is worth keeping in mind for later scripts. On a brand-new VM, the first `vllm serve` boot took around 86 seconds (mostly downloading weights, `torch.compile`, and CUDA graph capture). Restarting `vllm serve` on the same VM was much faster at about 32 seconds because those compiled caches stayed warm.
+- Minor flag gotcha caught via `vllm serve --help=all`. In `vllm==0.34.0`, the flag to disable prefix caching is `--disable-prefix-caching`, not `--no-enable-prefix-caching`.
+
+### 21:01 JST - Set up the standalone workspace
+
+- Split `who-ate-my-kv/` out into its own standalone workspace for the 16-session vLLM prefix-caching experiment, with `.gitignore` keeping local-only agent files and scratch logs out of public commits.
+- Settled on Method A for multi-turn replay instead of stitching in pre-scripted assistant turns from a different model. Each next turn appends `Qwen3-0.6B`'s own greedy output tokens from the previous turn plus new user/tool tokens, which feels much cleaner and avoids weird tokenizer boundary drift.
