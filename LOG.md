@@ -6,6 +6,18 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ---
 
+## 2026-12-01
+
+### 22:09 JST - Passed 10-turn timed baseline on Modal A100-40GB (60/60 requests)
+
+- Added [scripts/run_modal.py](scripts/run_modal.py) to run scripts under `scripts/` inside one Modal GPU container (`vllm==0.34.0`, `torch==2.14.0+cu130`, `transformers==5.22.2`). `--gpu` defaults to `A100-40GB` and rejects bare `A100` so memory class cannot change silently. Weights and compile caches persist on `/cache`, and raw outputs write to `/vol`. Updated [scripts/run_two_turn.py](scripts/run_two_turn.py) and [scripts/run_ten_turn.py](scripts/run_ten_turn.py) to read `VLLM_BIN` and `OUT_DIR` from the environment.
+- Hit two small Modal issues on the first run. Upgraded the local CLI (`uv tool upgrade modal`) for the `2026.10` image builder, and moved the cache mount from `/root/.cache` to `/cache` (with `HF_HOME`, `VLLM_CACHE_ROOT`, and `XDG_CACHE_HOME`) because `uv_pip_install` leaves files in `/root/.cache`.
+- Ran a 1-repeat check (`ten_turn_a100_r1`) and then the 3-repeat counterbalanced baseline (`ON/OFF`, `OFF/ON`, `ON/OFF`, 60 requests, 7,680 output tokens) on one `NVIDIA A100-SXM4-40GB`. All 8 checks passed ([results/ten_turn_a100_r3/](results/ten_turn_a100_r3/), [ten_turn_summary.json](results/ten_turn_a100_r3/ten_turn_summary.json), [results.jsonl](results/ten_turn_a100_r3/results.jsonl), [env_manifest.json](results/ten_turn_a100_r3/env_manifest.json)).
+  - Every fresh `vllm serve` boot saw `39.0 GiB` free memory and reserved exact `65,536` KV slots at `7.0 GiB`. `cached_tokens` (`0 -> 2,160 -> ... -> 6,256` ON; `0` OFF) and `prefill_kv_computed_tokens` (`400` on T02--T10 ON) matched predictions on every turn, with 100% prompt/output SHA-256 match, `0.025`--`0.026 ms` median queue wait (`0.055 ms` max), and `0` preemptions.
+  - Across the 3 restarts, Turn 10 prefill OFF was `82.49`, `82.66`, and `82.17 ms`. Turn 10 TTFT was `26.93`, `26.09`, and `26.42 ms` ON vs. `93.15`, `93.45`, and `92.57 ms` OFF (under 1 ms spread).
+  - By Turn 10 (`6,656` tokens, `94.0%` cached), Cache ON cut median prefill 5.52x (`82.49 -> 14.94 ms`) and median TTFT 3.53x (`93.15 -> 26.42 ms`). Cold Turn 1 (`2,048` tokens, `0` cached) had minimal APC overhead (`24.60 ms` ON vs. `24.12 ms` OFF prefill).
+  - Cache ON prefill still crept from `10.55 ms` (T03) to `14.94 ms` (T10) as those `400` new tokens attended over longer cached KV history. The non-prefill gap (`TTFT - prefill`) was far lower than on Colab L4 (`~34--35 ms`), but still rose from `~7.2`--`7.9 ms` at Turn 1 to `~10.7`--`11.5 ms` at Turn 10 on both arms from host-side HTTP and scheduling overhead on longer prompts.
+
 ## 2026-11-29
 
 ### 14:15 JST - Built 10-turn counting script and passed L4 dry run (8/8 checks)
@@ -16,7 +28,7 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
   - `cached_tokens` climbed token-for-token as predicted (`0 -> 2,160 -> 2,672 -> ... -> 6,256`) on `apc_on` and stayed `0` on `apc_off`, with 100% paired prompt SHA-256 and greedy output token-ID agreement and `0` preemptions.
   - `prefill_kv_computed_tokens` stayed flat at `400` (`16` uncached reply tail + `384` new tokens) across Turns 2--10 on `apc_on`, while `apc_off` climbed linearly to `6,656`.
   - By Turn 10 on L4, Cache ON cut prefill time 11.0x (`257.97 ms -> 23.53 ms`) and TTFT 4.7x (`294.97 ms -> 63.09 ms`).
-  - Neat detail in the L4 dry run: even with a flat `400` newly computed tokens on Turns 2--10, `apc_on` prefill time still crept up gently from `16.75 ms` (T02) to `23.53 ms` (T10), about `+0.85 ms` per turn, because those `400` new query tokens still attend over the growing cached KV history (`2,560 -> 6,656`).
+  - Even with a flat `400` newly computed tokens on Turns 2--10, `apc_on` prefill time still crept up gently from `16.75 ms` (T02) to `23.53 ms` (T10), about `+0.85 ms` per turn, because those `400` new query tokens still attend over the growing cached KV history (`2,560 -> 6,656`).
 - Tried to launch Colab A100-40GB for the 3-repeat (60-request) timed run, and both Standard and `--high-mem` A100 shapes returned `503 Service Unavailable`. Holding the published 60-request run until A100 capacity reopens so GPU classes stay unmixed.
 
 ## 2026-11-27
@@ -24,7 +36,7 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 ### 08:52 JST - Passed Method A two-turn check on Colab L4 (13/13 checks)
 
 - Built [scripts/run_two_turn.py](scripts/run_two_turn.py) with a local `--self-test` mode so I could test the core mechanics (Method A prompt assembly, non-mutating broken-prefix copy, and Prometheus `/metrics` odometer deltas) on macOS before spending any GPU time.
-- Caught two small Python bugs locally before touching the GPU: assigning `mutated_ids = prompt_ids` without `.copy()` mutated the original warm prompt in place, and subtracting dicts with `collections.Counter` silently dropped zero-valued deltas like `preemptions = 0`.
+- Caught two small Python bugs locally before touching the GPU. Assigning `mutated_ids = prompt_ids` without `.copy()` mutated the original warm prompt in place, and subtracting dicts with `collections.Counter` silently dropped zero-valued deltas like `preemptions = 0`.
 - Ran the full two-turn check on Colab L4 with `vllm==0.34.0` and `7.0 GiB` KV budget (`65,536` exact token slots on both arms). All 13 checks passed ([results/two_turn_l4/summary.json](results/two_turn_l4/summary.json), [results.jsonl](results/two_turn_l4/results.jsonl), [vllm_apc_on.log](results/two_turn_l4/vllm_apc_on.log), [vllm_apc_off.log](results/two_turn_l4/vllm_apc_off.log)):
   - Streaming `return_token_ids=True` returned all 128 exact output token IDs (`M1`) cleanly, and both paired `prompt_sha256` and greedy `output_token_ids_sha256` matched 100% between APC ON and APC OFF.
   - On `turn2_warm` (2,560 prompt tokens) with APC ON, vLLM hit `2,160` cached tokens and computed exactly `400` new KV tokens (`prefill_kv_computed_tokens`), cutting prefill time 4.2x (`72.03 ms -> 16.97 ms`) and TTFT from `105.66 ms -> 51.82 ms`.
@@ -37,8 +49,8 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 - Booted Colab L4 interactively in tmux and poked `vllm==0.34.0` directly with raw `curl` calls before writing the two-turn harness. Also added `set -g mouse on` and `history-limit 50000` to [scripts/setup_colab.sh](scripts/setup_colab.sh) after noticing tmux scroll wasn't enabled.
 - Verified `"return_token_ids": true` works natively on `/v1/completions`, and pulled the exact Prometheus `/metrics` names (`vllm:request_queue_time_seconds`, `vllm:request_prefill_time_seconds`, `vllm:request_prefill_kv_computed_tokens`, `vllm:prefix_cache_hits_total`, `vllm:num_preemptions_total`).
-- Ran into a great surprise on Turn 2 warm (`2,048` prompt + `128` generated + `384` suffix). I expected `2,176` cached tokens (`136` blocks of 16), and vLLM returned **`2,160`** (`135` blocks). The reason is straightforward once you trace the decode loop: on step 127, vLLM feeds `out_127`, samples `out_128`, hits `max_tokens=128`, and stops immediately without ever running a forward pass on `out_128`. So only `2,048 + 127 = 2,175` tokens ever get KV vectors written, leaving Block 135 at `15/16` (1 token short of a full hashable block).
-- Verified block-level chained hashing live on the same Turn 2 prompt: mutating token 0 gave `cached_tokens = 0`, while leaving tokens `0..15` intact and mutating token 16 gave `cached_tokens = 16` (only Block 0 survived). Updated the expected-cache formula to `floor((prev_prompt + prev_out - 1) / 16) * 16`.
+- Ran into an unexpected number on Turn 2 warm (`2,048` prompt + `128` generated + `384` suffix). I expected `2,176` cached tokens (`136` blocks of 16), and vLLM returned `2,160` (`135` blocks). Once I looked closer at how the decode loop stops, it made sense. On step 127, vLLM feeds `out_127`, samples `out_128`, hits `max_tokens=128`, and stops right away without running another forward pass on `out_128`. So only `2,048 + 127 = 2,175` tokens actually get KV vectors written, leaving Block 135 at `15/16` (1 token short of a full hashable block).
+- Verified block-level chained hashing live on the same Turn 2 prompt. Mutating token 0 gave `cached_tokens = 0`, while leaving tokens `0..15` intact and mutating token 16 gave `cached_tokens = 16` (only Block 0 survived). Updated the expected-cache formula to `floor((prev_prompt + prev_out - 1) / 16) * 16`.
 
 ## 2026-11-23
 
