@@ -1,0 +1,171 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "kv_bytes": 7516192768,
+  "block_size": 16,
+  "repeats": 3,
+  "turns": 10,
+  "total_requests": 60,
+  "total_output_tokens": 7680,
+  "schedule": [
+    [
+      1,
+      "apc_on",
+      true
+    ],
+    [
+      1,
+      "apc_off",
+      false
+    ],
+    [
+      2,
+      "apc_off",
+      false
+    ],
+    [
+      2,
+      "apc_on",
+      true
+    ],
+    [
+      3,
+      "apc_on",
+      true
+    ],
+    [
+      3,
+      "apc_off",
+      false
+    ]
+  ],
+  "kv_slot_lines": {
+    "r1_apc_on": [
+      "(EngineCore pid=46) INFO 12-01 13:02:57 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=46) INFO 12-01 13:02:57 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ],
+    "r1_apc_off": [
+      "(EngineCore pid=183) INFO 12-01 13:04:07 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=183) INFO 12-01 13:04:07 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ],
+    "r2_apc_off": [
+      "(EngineCore pid=335) INFO 12-01 13:05:15 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=335) INFO 12-01 13:05:15 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ],
+    "r2_apc_on": [
+      "(EngineCore pid=456) INFO 12-01 13:06:13 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=456) INFO 12-01 13:06:13 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ],
+    "r3_apc_on": [
+      "(EngineCore pid=574) INFO 12-01 13:07:10 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=574) INFO 12-01 13:07:10 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ],
+    "r3_apc_off": [
+      "(EngineCore pid=694) INFO 12-01 13:08:11 [gpu_worker.py:708] Initial free memory 39.0 GiB, reserved 7.0 GiB memory for KV Cache as specified by kv_cache_memory_bytes config and skipped memory profiling. This does not respect the gpu_memory_utilization config. Only use kv_cache_memory_bytes config when you want manual control of KV cache memory size. If OOM'ed, check the difference of initial free memory between the current run and the previous run where kv_cache_memory_bytes is suggested and update it correspondingly.",
+      "(EngineCore pid=694) INFO 12-01 13:08:11 [kv_cache_utils.py:1168] GPU KV cache size: 65,536 tokens, Maximum concurrency for 16,384 tokens per request: 4.00x"
+    ]
+  },
+  "checks": {
+    "total_requests_match": true,
+    "all_completion_tokens_128": true,
+    "no_missing_cached_tokens": true,
+    "all_cached_tokens_match_expected": true,
+    "all_prefill_kv_computed_match_expected": true,
+    "paired_prompt_sha256_match": true,
+    "paired_greedy_ids_match": true,
+    "zero_preemptions": true
+  },
+  "all_passed": true,
+  "per_turn_medians": [
+    {
+      "turn": 1,
+      "prompt_tokens": 2048,
+      "on_cached_tokens": 0,
+      "on_median_prefill_ms": 24.6,
+      "off_median_prefill_ms": 24.12,
+      "on_median_ttft_ms": 32.46,
+      "off_median_ttft_ms": 31.33
+    },
+    {
+      "turn": 2,
+      "prompt_tokens": 2560,
+      "on_cached_tokens": 2160,
+      "on_median_prefill_ms": 11.55,
+      "off_median_prefill_ms": 26.7,
+      "on_median_ttft_ms": 18.83,
+      "off_median_ttft_ms": 33.57
+    },
+    {
+      "turn": 3,
+      "prompt_tokens": 3072,
+      "on_cached_tokens": 2672,
+      "on_median_prefill_ms": 10.55,
+      "off_median_prefill_ms": 33.38,
+      "on_median_ttft_ms": 19.46,
+      "off_median_ttft_ms": 41.72
+    },
+    {
+      "turn": 4,
+      "prompt_tokens": 3584,
+      "on_cached_tokens": 3184,
+      "on_median_prefill_ms": 11.66,
+      "off_median_prefill_ms": 36.22,
+      "on_median_ttft_ms": 20.84,
+      "off_median_ttft_ms": 44.88
+    },
+    {
+      "turn": 5,
+      "prompt_tokens": 4096,
+      "on_cached_tokens": 3696,
+      "on_median_prefill_ms": 11.86,
+      "off_median_prefill_ms": 43.2,
+      "on_median_ttft_ms": 21.14,
+      "off_median_ttft_ms": 51.45
+    },
+    {
+      "turn": 6,
+      "prompt_tokens": 4608,
+      "on_cached_tokens": 4208,
+      "on_median_prefill_ms": 12.87,
+      "off_median_prefill_ms": 52.16,
+      "on_median_ttft_ms": 22.66,
+      "off_median_ttft_ms": 62.49
+    },
+    {
+      "turn": 7,
+      "prompt_tokens": 5120,
+      "on_cached_tokens": 4720,
+      "on_median_prefill_ms": 13.16,
+      "off_median_prefill_ms": 59.83,
+      "on_median_ttft_ms": 23.18,
+      "off_median_ttft_ms": 69.27
+    },
+    {
+      "turn": 8,
+      "prompt_tokens": 5632,
+      "on_cached_tokens": 5232,
+      "on_median_prefill_ms": 14.01,
+      "off_median_prefill_ms": 63.09,
+      "on_median_ttft_ms": 25.57,
+      "off_median_ttft_ms": 73.75
+    },
+    {
+      "turn": 9,
+      "prompt_tokens": 6144,
+      "on_cached_tokens": 5744,
+      "on_median_prefill_ms": 14.19,
+      "off_median_prefill_ms": 71.99,
+      "on_median_ttft_ms": 26.19,
+      "off_median_ttft_ms": 82.62
+    },
+    {
+      "turn": 10,
+      "prompt_tokens": 6656,
+      "on_cached_tokens": 6256,
+      "on_median_prefill_ms": 14.94,
+      "off_median_prefill_ms": 82.49,
+      "on_median_ttft_ms": 26.42,
+      "off_median_ttft_ms": 93.15
+    }
+  ]
+}

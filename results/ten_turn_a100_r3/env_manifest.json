@@ -1,0 +1,9 @@
+{
+  "gpu_spec": "A100-40GB",
+  "gpu_name": "NVIDIA A100-SXM4-40GB",
+  "nvidia_smi": "NVIDIA A100-SXM4-40GB, 620.70.06, 40960 MiB",
+  "vllm": "0.34.0",
+  "torch": "2.14.0+cu130",
+  "cuda": "13.0",
+  "transformers": "5.22.2"
+}
