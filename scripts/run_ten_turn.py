@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 from collections.abc import Callable
@@ -44,7 +45,7 @@ from run_two_turn import (  # noqa: E402
 
 DEFAULT_TURNS = 10
 DEFAULT_REPEATS = 3
-DEFAULT_OUT_DIR = Path("/content/ten_turn_results")
+DEFAULT_OUT_DIR = Path(os.environ.get("OUT_DIR", "/content/ten_turn_results"))
 
 
 def build_rotated_arm_schedule(repeats: int) -> list[tuple[int, str, bool]]:

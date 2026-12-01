@@ -37,8 +37,8 @@ MAX_NEW_TOKENS = 128
 TURN_SUFFIX_LEN = 384
 PORT = 8000
 BASE_URL = f"http://127.0.0.1:{PORT}"
-VLLM_BIN = "/content/vllm-venv/bin/vllm"
-OUT_DIR = Path("/content/two_turn_l4")
+VLLM_BIN = os.environ.get("VLLM_BIN", "/content/vllm-venv/bin/vllm")
+OUT_DIR = Path(os.environ.get("OUT_DIR", "/content/two_turn_l4"))
 
 TRACKED_METRICS = (
     "vllm:prefix_cache_queries_total",
