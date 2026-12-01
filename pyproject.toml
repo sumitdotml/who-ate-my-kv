@@ -1,7 +1,7 @@
 [project]
 name = "who-ate-my-kv"
 version = "0.1.0"
-description = "Add your description here"
+description = "Measuring vLLM automatic prefix caching under multi-turn KV-cache pressure"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
