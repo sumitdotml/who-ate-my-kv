@@ -8,6 +8,12 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ## 2026-12-04
 
+### 04:32 JST - Verified 14.0 GiB roomy KV slots and `--enable-per-request-metrics` on Modal A100-40GB
+
+- Opened an interactive `modal shell` on `NVIDIA A100-SXM4-40GB` with pinned `vllm==0.34.0` and booted `vllm serve` at `14.0 GiB` (`--kv-cache-memory-bytes 15032385536`). vLLM reported `Initial free memory 39.0 GiB, reserved 14.0 GiB memory for KV Cache` and `GPU KV cache size: 131,072 tokens, Maximum concurrency for 16,384 tokens per request: 8.00x`, matching the hand calculation to the single token. Updated `roomy_14gib` in [scripts/build_prompts.py](scripts/build_prompts.py) and [prompts/16_chats_10_turns.json](prompts/16_chats_10_turns.json) to `verified_a100_40gb_startup_log`.
+- Checked `vllm serve --help=all` and `vllm/v1/engine/output_processor.py` for per-request timings before writing the 16-chat concurrent runner (where global Prometheus `/metrics` diffs mix overlapping requests). Found `--enable-per-request-metrics` built straight into `vllm==0.34.0`.
+- Tested `--enable-per-request-metrics` live on both non-streaming and streaming `/v1/completions` (`stream=true`, `stream_options.include_usage=true`, `return_token_ids=true`). On streaming responses, the final SSE chunk includes a `metrics` object (`time_to_first_token_ms`, `queue_time_ms`, `generation_time_ms`, `mean_itl_ms`, `tokens_per_second`) alongside `usage.prompt_tokens_details.cached_tokens`. That lets every concurrent request report its own server-side `queue_time_ms` and `time_to_first_token_ms` directly without OpenTelemetry or log parsing.
+
 ### 03:38 JST - Froze 16-chat 10-turn prompts and capacity tables
 
 - Built [scripts/build_prompts.py](scripts/build_prompts.py) and generated [prompts/16_chats_10_turns.json](prompts/16_chats_10_turns.json) (`431 KB`) using the pinned `Qwen/Qwen3-0.6B` (`c1899de2`) tokenizer. Each of the 16 independent chats stores a `2,048`-token Turn 1 prompt, nine `384`-token follow-up prompts, SHA-256 hashes, and nine distinct broken-prefix token-0 IDs (`2000`--`2143` across all `16 x 9 = 144` returning turns).
