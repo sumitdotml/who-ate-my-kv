@@ -6,6 +6,15 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ---
 
+## 2026-12-04
+
+### 03:38 JST - Froze 16-chat 10-turn prompts and capacity tables
+
+- Built [scripts/build_prompts.py](scripts/build_prompts.py) and generated [prompts/16_chats_10_turns.json](prompts/16_chats_10_turns.json) (`431 KB`) using the pinned `Qwen/Qwen3-0.6B` (`c1899de2`) tokenizer. Each of the 16 independent chats stores a `2,048`-token Turn 1 prompt, nine `384`-token follow-up prompts, SHA-256 hashes, and nine distinct broken-prefix token-0 IDs (`2000`--`2143` across all `16 x 9 = 144` returning turns).
+- Caught a subtle broken-prefix trap while reviewing the design. Swapping token 0 to the same replacement ID on Turn 2 and Turn 3 would let Turn 3 get a cache hit on Turn 2's altered prompt. Picking `144` globally distinct non-special token IDs avoids any collision across returning turns and original session roots.
+- Verified with the pinned tokenizer that all 16 chats share at most the first 3 tokens (`['session', '_', '0']`) and diverge inside Block 0, so all 16 chats have distinct first blocks and zero cross-user cache sharing.
+- Pre-computed round-by-round KV-cache demand tables for both pools. Under the tight `7.0 GiB` pool (`65,536` verified `A100-40GB` slots), combined finished histories reach `59,136` (`0.902x`) after Round 4 and first cross the pool at Round 5 (`67,328`, `1.027x`), so some chats will enter Round 6 with missing cached history. Under the roomy `14.0 GiB` pool (`131,072` hand-calculated slots, still to be verified from a `14.0 GiB` startup log), all 16 chats stay within budget through Round 10 (`108,288`, `0.826x`).
+
 ## 2026-12-01
 
 ### 22:09 JST - Passed 10-turn timed baseline on Modal A100-40GB (60/60 requests)
