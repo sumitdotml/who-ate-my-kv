@@ -50,7 +50,7 @@ DEFAULT_NUM_SESSIONS = 16
 DEFAULT_TURNS = 10
 MAX_MODEL_LEN = 16_384
 
-# holding verified 7.0 GiB A100-40GB slot count and hand-calculated 14.0 GiB target
+# holding verified 7.0 GiB and 14.0 GiB A100-40GB KV slot counts
 TIGHT_KV_SLOTS = 65_536
 ROOMY_KV_SLOTS = 131_072
 BROKEN_PREFIX_START_ID = 2_000
@@ -452,7 +452,7 @@ def run_self_test() -> None:
     print("  PASS")
 
     print(format_capacity_table("Tight 7.0 GiB (verified A100-40GB)", tight, 16))
-    print(format_capacity_table("Roomy 14.0 GiB (hand-calculated)", roomy, 16))
+    print(format_capacity_table("Roomy 14.0 GiB (verified A100-40GB)", roomy, 16))
     print("\nAll local self-tests passed.")
 
 
@@ -505,7 +505,7 @@ def generate_and_save(out_path: Path, num_sessions: int, turns: int) -> Path:
             },
             "roomy_14gib": {
                 "kv_slots": ROOMY_KV_SLOTS,
-                "source": "hand_calculated_from_byte_budget",
+                "source": "verified_a100_40gb_startup_log",
             },
         },
         "capacity_tables": {
@@ -524,7 +524,7 @@ def generate_and_save(out_path: Path, num_sessions: int, turns: int) -> Path:
     )
     print(
         format_capacity_table(
-            "Roomy 14.0 GiB (hand-calculated)", roomy_table, num_sessions
+            "Roomy 14.0 GiB (verified A100-40GB)", roomy_table, num_sessions
         )
     )
     print(f"\n[prompts] Saved {num_sessions}x{turns} frozen prompts -> {out_path}")

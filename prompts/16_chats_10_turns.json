@@ -14,7 +14,7 @@
     },
     "roomy_14gib": {
       "kv_slots": 131072,
-      "source": "hand_calculated_from_byte_budget"
+      "source": "verified_a100_40gb_startup_log"
     }
   },
   "capacity_tables": {
