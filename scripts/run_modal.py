@@ -33,9 +33,7 @@ image = (
     # installing gcc so Triton and torch.compile work on slim Debian
     .apt_install("build-essential")
     .uv_pip_install("vllm==0.34.0", "httpx>=0.27")
-    .add_local_dir(
-        SCRIPTS_DIR, remote_path="/app/scripts", ignore=["__pycache__", "*.pyc"]
-    )
+    .add_local_dir(SCRIPTS_DIR, remote_path="/app/scripts", ignore=["__pycache__", "*.pyc"])
 )
 
 
@@ -50,14 +48,7 @@ def _write_env_manifest(out_dir: Path, gpu_spec: str) -> None:
     import transformers
     import vllm
 
-    driver = subprocess.check_output(
-        [
-            "nvidia-smi",
-            "--query-gpu=name,driver_version,memory.total",
-            "--format=csv,noheader",
-        ],
-        text=True,
-    ).strip()
+    driver = subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader"], text=True).strip()
     manifest = {
         "gpu_spec": gpu_spec,
         "gpu_name": torch.cuda.get_device_name(0),
@@ -67,24 +58,12 @@ def _write_env_manifest(out_dir: Path, gpu_spec: str) -> None:
         "cuda": torch.version.cuda,
         "transformers": transformers.__version__,
     }
-    (out_dir / "env_manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8"
-    )
+    (out_dir / "env_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"[modal] Environment: {json.dumps(manifest)}")
 
 
-@app.function(
-    image=image,
-    gpu=DEFAULT_GPU,
-    timeout=3600,
-    volumes={"/cache": cache_vol, "/vol": results_vol},
-)
-def run_script_remote(
-    script: str,
-    script_args: list[str],
-    run_name: str,
-    gpu_spec: str,
-) -> str:
+@app.function(image=image, gpu=DEFAULT_GPU, timeout=3600, volumes={"/cache": cache_vol, "/vol": results_vol})
+def run_script_remote(script: str, script_args: list[str], run_name: str, gpu_spec: str) -> str:
     """Execute a script from /app/scripts inside one GPU container over localhost.
 
     Args:
@@ -121,12 +100,7 @@ def run_script_remote(
 
 
 @app.local_entrypoint()
-def main(
-    script: str,
-    gpu: str = DEFAULT_GPU,
-    args: str = "",
-    run_name: str = "",
-) -> None:
+def main(script: str, gpu: str = DEFAULT_GPU, args: str = "", run_name: str = "") -> None:
     """Launch a script under scripts/ on Modal and print the download command.
 
     Args:
@@ -139,17 +113,10 @@ def main(
     if not (SCRIPTS_DIR / script_name).is_file():
         raise FileNotFoundError(f"Script not found in {SCRIPTS_DIR}: {script_name}")
     if gpu.upper() == "A100":
-        raise ValueError(
-            "Pass A100-40GB or A100-80GB explicitly so Modal does not upgrade silently."
-        )
+        raise ValueError("Pass A100-40GB or A100-80GB explicitly so Modal does not upgrade silently.")
 
     gpu_slug = gpu.lower().replace(":", "_")
     target = run_name or f"{Path(script_name).stem}_{gpu_slug}"
-    saved_dir = run_script_remote.with_options(gpu=gpu).remote(
-        script=script_name,
-        script_args=shlex.split(args),
-        run_name=target,
-        gpu_spec=gpu,
-    )
+    saved_dir = run_script_remote.with_options(gpu=gpu).remote(script=script_name, script_args=shlex.split(args), run_name=target, gpu_spec=gpu)
     print("\n[modal] Done. Pull raw results locally with:")
     print(f"  modal volume get who-ate-my-kv-results {saved_dir} results/")

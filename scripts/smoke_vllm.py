@@ -65,13 +65,7 @@ def start_vllm(prefix_caching: bool, log_path: Path) -> subprocess.Popen:
         str(PORT),
     ]
     log_file = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        cmd,
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-        preexec_fn=os.setsid,
-    )
+    proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True, preexec_fn=os.setsid)
     deadline = time.monotonic() + 240.0
     with httpx.Client(timeout=5.0) as client:
         while time.monotonic() < deadline:
@@ -103,9 +97,7 @@ def stop_vllm(proc: subprocess.Popen) -> None:
 
 def parse_kv_lines(log_path: Path) -> list[str]:
     text = log_path.read_text(encoding="utf-8", errors="ignore")
-    pat = re.compile(
-        r"(KV cache|GPU KV|Available KV|token|block|concurrency|prefix)", re.I
-    )
+    pat = re.compile(r"(KV cache|GPU KV|Available KV|token|block|concurrency|prefix)", re.I)
     return [line.strip() for line in text.splitlines() if pat.search(line)][:25]
 
 
@@ -148,9 +140,7 @@ def stream_completion(prompt_ids: list[int], max_tokens: int = 32) -> dict:
                         finish_reason = choices[0]["finish_reason"]
 
     t_done = time.perf_counter()
-    ttft_ms = (
-        None if t_first_token is None else round((t_first_token - t_send) * 1000.0, 2)
-    )
+    ttft_ms = None if t_first_token is None else round((t_first_token - t_send) * 1000.0, 2)
     total_ms = round((t_done - t_send) * 1000.0, 2)
     details = (usage or {}).get("prompt_tokens_details")
     cached_tokens = None if details is None else details.get("cached_tokens")
@@ -179,12 +169,7 @@ def main() -> None:
     alt_tok = turn1_ids[0] + 1 if turn1_ids[0] < 100000 else turn1_ids[0] - 1
     turn2_broken_ids = [alt_tok] + turn2_warm_ids[1:]
 
-    summary = {
-        "model": MODEL_ID,
-        "revision": MODEL_REV,
-        "kv_bytes": KV_BYTES,
-        "arms": {},
-    }
+    summary = {"model": MODEL_ID, "revision": MODEL_REV, "kv_bytes": KV_BYTES, "arms": {}}
 
     for arm_name, pc_flag in [("apc_on", True), ("apc_off", False)]:
         log_path = OUT_DIR / f"vllm_{arm_name}.log"
@@ -194,10 +179,7 @@ def main() -> None:
             kv_lines = parse_kv_lines(log_path)
             print(f"[smoke] {arm_name} ready. Key startup lines:")
             for ln in kv_lines:
-                if any(
-                    k in ln.lower()
-                    for k in ["gpu kv", "available kv", "maximum concurrency", "block"]
-                ):
+                if any(k in ln.lower() for k in ["gpu kv", "available kv", "maximum concurrency", "block"]):
                     print("  ", ln)
 
             _ = stream_completion(warmup_ids, max_tokens=16)
@@ -205,17 +187,8 @@ def main() -> None:
             r_t2_warm = stream_completion(turn2_warm_ids, max_tokens=32)
             r_t2_broken = stream_completion(turn2_broken_ids, max_tokens=32)
 
-            summary["arms"][arm_name] = {
-                "startup_kv_lines": kv_lines,
-                "turn1_cold": r_t1,
-                "turn2_warm": r_t2_warm,
-                "turn2_broken": r_t2_broken,
-            }
-            for tag, rec in [
-                ("turn1_cold", r_t1),
-                ("turn2_warm", r_t2_warm),
-                ("turn2_broken", r_t2_broken),
-            ]:
+            summary["arms"][arm_name] = {"startup_kv_lines": kv_lines, "turn1_cold": r_t1, "turn2_warm": r_t2_warm, "turn2_broken": r_t2_broken}
+            for tag, rec in [("turn1_cold", r_t1), ("turn2_warm", r_t2_warm), ("turn2_broken", r_t2_broken)]:
                 print(
                     f"  {arm_name:7s} | {tag:12s} | prompt={rec['prompt_len_sent']} "
                     f"| cached={rec['cached_tokens']} | ttft={rec['ttft_ms']} ms "

@@ -86,19 +86,13 @@ def validate_dimensions(
     if block_size < 1:
         raise ValueError(f"block_size must be >= 1, got {block_size}")
     if turn1_len < block_size:
-        raise ValueError(
-            f"turn1_len ({turn1_len}) must be >= block_size ({block_size})"
-        )
+        raise ValueError(f"turn1_len ({turn1_len}) must be >= block_size ({block_size})")
     if gen_len < 1 or suffix_len < 1:
-        raise ValueError(
-            f"gen_len ({gen_len}) and suffix_len ({suffix_len}) must be >= 1"
-        )
+        raise ValueError(f"gen_len ({gen_len}) and suffix_len ({suffix_len}) must be >= 1")
 
     final_turn_total = turn1_len + (turns - 1) * (gen_len + suffix_len) + gen_len
     if final_turn_total > max_model_len:
-        raise ValueError(
-            f"Turn {turns} needs {final_turn_total} tokens, exceeding max_model_len ({max_model_len})"
-        )
+        raise ValueError(f"Turn {turns} needs {final_turn_total} tokens, exceeding max_model_len ({max_model_len})")
 
 
 def build_independent_sessions(
@@ -160,13 +154,7 @@ def build_independent_sessions(
             'broken_prefix_token0_ids': [2000, 2001, ..., 2008],
         }
     """
-    validate_dimensions(
-        num_sessions=num_sessions,
-        turns=turns,
-        turn1_len=turn1_len,
-        suffix_len=suffix_len,
-        block_size=block_size,
-    )
+    validate_dimensions(num_sessions=num_sessions, turns=turns, turn1_len=turn1_len, suffix_len=suffix_len, block_size=block_size)
     sessions: list[dict] = []
     seen_block0: dict[tuple[int, ...], str] = {}
 
@@ -176,9 +164,7 @@ def build_independent_sessions(
         # giving every session its own Turn 1 seed so Block 0 stays isolated
         turn1_ids = build_ids_fn(f"{session_id}_turn_01_context", turn1_len)
         if len(turn1_ids) != turn1_len:
-            raise ValueError(
-                f"{session_id} turn 1 returned {len(turn1_ids)} tokens, expected {turn1_len}"
-            )
+            raise ValueError(f"{session_id} turn 1 returned {len(turn1_ids)} tokens, expected {turn1_len}")
 
         # checking the first 16 IDs because a shared cache prefix needs a matching Block 0
         block0 = tuple(turn1_ids[:block_size])
@@ -189,13 +175,9 @@ def build_independent_sessions(
         # prebuilding Turn 2..N user/tool suffixes while replies come from vLLM at runtime
         suffixes: list[list[int]] = []
         for turn_idx in range(2, turns + 1):
-            suffix_ids = build_ids_fn(
-                f"{session_id}_turn_{turn_idx:02d}_tool_output", suffix_len
-            )
+            suffix_ids = build_ids_fn(f"{session_id}_turn_{turn_idx:02d}_tool_output", suffix_len)
             if len(suffix_ids) != suffix_len:
-                raise ValueError(
-                    f"{session_id} turn {turn_idx} suffix returned {len(suffix_ids)} tokens, expected {suffix_len}"
-                )
+                raise ValueError(f"{session_id} turn {turn_idx} suffix returned {len(suffix_ids)} tokens, expected {suffix_len}")
             suffixes.append(suffix_ids)
 
         sessions.append(
@@ -223,15 +205,11 @@ def build_independent_sessions(
             if len(fresh_tok0_ids) == total_returns:
                 break
     if len(fresh_tok0_ids) < total_returns:
-        raise ValueError(
-            f"Need {total_returns} valid replacement token IDs below vocab_size ({vocab_size}), found {len(fresh_tok0_ids)}"
-        )
+        raise ValueError(f"Need {total_returns} valid replacement token IDs below vocab_size ({vocab_size}), found {len(fresh_tok0_ids)}")
 
     for idx, session in enumerate(sessions):
         start = idx * returns_per_session
-        session["broken_prefix_token0_ids"] = fresh_tok0_ids[
-            start : start + returns_per_session
-        ]
+        session["broken_prefix_token0_ids"] = fresh_tok0_ids[start : start + returns_per_session]
 
     return sessions
 
@@ -298,14 +276,7 @@ def compute_turn_capacity_table(
     """
     if kv_slots < 1:
         raise ValueError(f"kv_slots must be >= 1, got {kv_slots}")
-    validate_dimensions(
-        num_sessions=num_sessions,
-        turns=turns,
-        turn1_len=turn1_len,
-        gen_len=gen_len,
-        suffix_len=suffix_len,
-        block_size=block_size,
-    )
+    validate_dimensions(num_sessions=num_sessions, turns=turns, turn1_len=turn1_len, gen_len=gen_len, suffix_len=suffix_len, block_size=block_size)
 
     rows: list[dict] = []
     tokens_added_per_turn = gen_len + suffix_len
@@ -371,17 +342,10 @@ def run_self_test() -> None:
 
     def fake_build_ids(seed_text: str, target_len: int) -> list[int]:
         # building deterministic synthetic token IDs from seed_text bytes
-        base = (
-            sum((idx + 1) * ord(ch) for idx, ch in enumerate(seed_text)) % 50000 + 100
-        )
+        base = sum((idx + 1) * ord(ch) for idx, ch in enumerate(seed_text)) % 50000 + 100
         return [base + (i % 1000) for i in range(target_len)]
 
-    sessions = build_independent_sessions(
-        fake_build_ids,
-        num_sessions=16,
-        turns=10,
-        forbidden_token_ids={2000, 2001},
-    )
+    sessions = build_independent_sessions(fake_build_ids, num_sessions=16, turns=10, forbidden_token_ids={2000, 2001})
     assert len(sessions) == 16, f"Expected 16 sessions, got {len(sessions)}"
     assert sessions[0]["session_id"] == "session_01"
     assert sessions[-1]["session_id"] == "session_16"
@@ -389,11 +353,7 @@ def run_self_test() -> None:
     assert all(len(s["turn_suffixes"]) == 9 for s in sessions)
     assert all(len(suf) == 384 for s in sessions for suf in s["turn_suffixes"])
     assert all(len(s["broken_prefix_token0_ids"]) == 9 for s in sessions)
-    assert all(
-        tok0 not in {2000, 2001}
-        for s in sessions
-        for tok0 in s["broken_prefix_token0_ids"]
-    )
+    assert all(tok0 not in {2000, 2001} for s in sessions for tok0 in s["broken_prefix_token0_ids"])
 
     # verifying all 16 original roots and all 144 broken-prefix roots are pairwise distinct
     all_block0s = {tuple(s["turn1_ids"][:16]) for s in sessions}
@@ -401,9 +361,7 @@ def run_self_test() -> None:
         tail = tuple(s["turn1_ids"][1:16])
         for tok0 in s["broken_prefix_token0_ids"]:
             all_block0s.add((tok0, *tail))
-    assert len(all_block0s) == 16 + 16 * 9, (
-        "All original and broken-prefix Block 0 entries must be unique"
-    )
+    assert len(all_block0s) == 16 + 16 * 9, "All original and broken-prefix Block 0 entries must be unique"
 
     # checking that colliding Block 0 prefixes raise ValueError
     try:
@@ -418,12 +376,8 @@ def run_self_test() -> None:
         lambda: build_independent_sessions(fake_build_ids, num_sessions=0, turns=2),
         lambda: build_independent_sessions(fake_build_ids, num_sessions=2, turns=0),
         lambda: build_independent_sessions(fake_build_ids, num_sessions=1, turns=30),
-        lambda: build_independent_sessions(
-            lambda _seed, _n: [1, 2, 3], num_sessions=1, turns=2
-        ),
-        lambda: build_independent_sessions(
-            fake_build_ids, num_sessions=2, turns=3, vocab_size=2002
-        ),
+        lambda: build_independent_sessions(lambda _seed, _n: [1, 2, 3], num_sessions=1, turns=2),
+        lambda: build_independent_sessions(fake_build_ids, num_sessions=2, turns=3, vocab_size=2002),
     ):
         try:
             bad_call()
@@ -446,9 +400,7 @@ def run_self_test() -> None:
     assert tight[9]["total_reusable_demand"] == 108288
 
     roomy = compute_turn_capacity_table(ROOMY_KV_SLOTS)
-    assert all(not r["exceeds_pool"] for r in roomy), (
-        "Roomy 14 GiB pool must fit all 10 turns"
-    )
+    assert all(not r["exceeds_pool"] for r in roomy), "Roomy 14 GiB pool must fit all 10 turns"
     print("  PASS")
 
     print(format_capacity_table("Tight 7.0 GiB (verified A100-40GB)", tight, 16))
@@ -482,12 +434,8 @@ def generate_and_save(out_path: Path, num_sessions: int, turns: int) -> Path:
         vocab_size=tok.vocab_size,
         forbidden_token_ids=special_ids,
     )
-    tight_table = compute_turn_capacity_table(
-        TIGHT_KV_SLOTS, num_sessions=num_sessions, turns=turns
-    )
-    roomy_table = compute_turn_capacity_table(
-        ROOMY_KV_SLOTS, num_sessions=num_sessions, turns=turns
-    )
+    tight_table = compute_turn_capacity_table(TIGHT_KV_SLOTS, num_sessions=num_sessions, turns=turns)
+    roomy_table = compute_turn_capacity_table(ROOMY_KV_SLOTS, num_sessions=num_sessions, turns=turns)
 
     payload = {
         "model": MODEL_ID,
@@ -499,65 +447,32 @@ def generate_and_save(out_path: Path, num_sessions: int, turns: int) -> Path:
         "max_new_tokens": MAX_NEW_TOKENS,
         "turn_suffix_len": TURN_SUFFIX_LEN,
         "kv_slots_metadata": {
-            "tight_7gib": {
-                "kv_slots": TIGHT_KV_SLOTS,
-                "source": "verified_a100_40gb_startup_log",
-            },
-            "roomy_14gib": {
-                "kv_slots": ROOMY_KV_SLOTS,
-                "source": "verified_a100_40gb_startup_log",
-            },
+            "tight_7gib": {"kv_slots": TIGHT_KV_SLOTS, "source": "verified_a100_40gb_startup_log"},
+            "roomy_14gib": {"kv_slots": ROOMY_KV_SLOTS, "source": "verified_a100_40gb_startup_log"},
         },
-        "capacity_tables": {
-            "tight_7gib": tight_table,
-            "roomy_14gib": roomy_table,
-        },
+        "capacity_tables": {"tight_7gib": tight_table, "roomy_14gib": roomy_table},
         "sessions": sessions,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload), encoding="utf-8")
 
-    print(
-        format_capacity_table(
-            "Tight 7.0 GiB (verified A100-40GB)", tight_table, num_sessions
-        )
-    )
-    print(
-        format_capacity_table(
-            "Roomy 14.0 GiB (verified A100-40GB)", roomy_table, num_sessions
-        )
-    )
+    print(format_capacity_table("Tight 7.0 GiB (verified A100-40GB)", tight_table, num_sessions))
+    print(format_capacity_table("Roomy 14.0 GiB (verified A100-40GB)", roomy_table, num_sessions))
     print(f"\n[prompts] Saved {num_sessions}x{turns} frozen prompts -> {out_path}")
     return out_path
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build frozen multi-chat prompts")
-    parser.add_argument(
-        "--self-test", action="store_true", help="Run local unit checks without a GPU"
-    )
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=None,
-        help="Output JSON path (defaults to prompts/<S>_chats_<T>_turns.json)",
-    )
-    parser.add_argument(
-        "--sessions",
-        type=int,
-        default=DEFAULT_NUM_SESSIONS,
-        help="Number of chats",
-    )
-    parser.add_argument(
-        "--turns", type=int, default=DEFAULT_TURNS, help="Turns per chat"
-    )
+    parser.add_argument("--self-test", action="store_true", help="Run local unit checks without a GPU")
+    parser.add_argument("--out", type=Path, default=None, help="Output JSON path (defaults to prompts/<S>_chats_<T>_turns.json)")
+    parser.add_argument("--sessions", type=int, default=DEFAULT_NUM_SESSIONS, help="Number of chats")
+    parser.add_argument("--turns", type=int, default=DEFAULT_TURNS, help="Turns per chat")
     args = parser.parse_args()
     if args.self_test:
         run_self_test()
     else:
-        out_path = args.out or Path(
-            f"prompts/{args.sessions}_chats_{args.turns}_turns.json"
-        )
+        out_path = args.out or Path(f"prompts/{args.sessions}_chats_{args.turns}_turns.json")
         generate_and_save(out_path, args.sessions, args.turns)
 
 

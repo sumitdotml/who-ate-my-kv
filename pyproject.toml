@@ -9,3 +9,10 @@ dependencies = [
     "torch>=2.15.0",
     "transformers>=5.24.1",
 ]
+
+[tool.ruff]
+line-length = 150
+
+[tool.ruff.format]
+# letting short argument lists collapse onto one line even with a trailing comma
+skip-magic-trailing-comma = true

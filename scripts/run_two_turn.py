@@ -51,10 +51,7 @@ TRACKED_METRICS = (
 
 
 def build_next_turn_and_expected_cache(
-    prev_prompt_ids: list[int],
-    prev_output_ids: list[int],
-    new_suffix_ids: list[int],
-    block_size: int = BLOCK_SIZE,
+    prev_prompt_ids: list[int], prev_output_ids: list[int], new_suffix_ids: list[int], block_size: int = BLOCK_SIZE
 ) -> tuple[list[int], int]:
     """Assemble the next turn's Method A prompt and its max cacheable prefix length.
 
@@ -102,16 +99,11 @@ def make_broken_prefix(prompt_ids: list[int], mutate_index: int = 0) -> list[int
     mutated_ids = prompt_ids.copy()
     token_at_index = mutated_ids[mutate_index]
     # shifting by 1 to guarantee a different valid vocabulary ID at mutate_index
-    mutated_ids[mutate_index] = (
-        token_at_index + 1 if token_at_index < 10000 else token_at_index - 1
-    )
+    mutated_ids[mutate_index] = token_at_index + 1 if token_at_index < 10000 else token_at_index - 1
     return mutated_ids
 
 
-def compute_request_metrics(
-    before: dict[str, float],
-    after: dict[str, float],
-) -> dict[str, float]:
+def compute_request_metrics(before: dict[str, float], after: dict[str, float]) -> dict[str, float]:
     """Subtract two cumulative Prometheus /metrics snapshots into per-request deltas.
 
     vLLM's Prometheus counters accumulate from server startup, so isolating a
@@ -137,10 +129,7 @@ def compute_request_metrics(
     }
 
     # looping over all 6 keys directly so zero deltas like preemptions stay present
-    difference = {
-        out_key: after.get(raw_key, 0.0) - before.get(raw_key, 0.0)
-        for raw_key, out_key in mapping.items()
-    }
+    difference = {out_key: after.get(raw_key, 0.0) - before.get(raw_key, 0.0) for raw_key, out_key in mapping.items()}
     # converting Prometheus seconds to milliseconds for readability alongside TTFT
     difference["queue_time_ms"] = round((difference["queue_time_ms"] * 1000), 3)
     difference["prefill_time_ms"] = round((difference["prefill_time_ms"] * 1000), 3)
@@ -260,13 +249,7 @@ def start_vllm(prefix_caching: bool, log_path: Path) -> subprocess.Popen:
     ]
     log_file = open(log_path, "w", encoding="utf-8")
     # putting vLLM in its own process group so stop_vllm cleans up child workers cleanly
-    proc = subprocess.Popen(
-        cmd,
-        stdout=log_file,
-        stderr=subprocess.STDOUT,
-        text=True,
-        preexec_fn=os.setsid,
-    )
+    proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True, preexec_fn=os.setsid)
     deadline = time.monotonic() + 240.0
     with httpx.Client(timeout=5.0) as client:
         while time.monotonic() < deadline:
@@ -311,17 +294,11 @@ def parse_kv_lines(log_path: Path) -> list[str]:
         Up to 20 matching log lines documenting the reserved KV pool size.
     """
     text = log_path.read_text(encoding="utf-8", errors="ignore")
-    pat = re.compile(
-        r"(KV cache|GPU KV|Available KV|maximum concurrency|block)", re.IGNORECASE
-    )
+    pat = re.compile(r"(KV cache|GPU KV|Available KV|maximum concurrency|block)", re.IGNORECASE)
     return [line.strip() for line in text.splitlines() if pat.search(line)][:20]
 
 
-def stream_completion(
-    prompt_ids: list[int],
-    max_tokens: int = MAX_NEW_TOKENS,
-    return_token_ids: bool = True,
-) -> dict:
+def stream_completion(prompt_ids: list[int], max_tokens: int = MAX_NEW_TOKENS, return_token_ids: bool = True) -> dict:
     """Send one streaming `/v1/completions` request and measure TTFT, cache hits, and `/metrics`.
 
     I measure streaming TTFT from right before HTTP POST to the first non-empty
@@ -387,9 +364,7 @@ def stream_completion(
     t_done = time.perf_counter()
     after_metrics = fetch_metrics()
 
-    ttft_ms = (
-        None if t_first_token is None else round((t_first_token - t_send) * 1000.0, 2)
-    )
+    ttft_ms = None if t_first_token is None else round((t_first_token - t_send) * 1000.0, 2)
     total_ms = round((t_done - t_send) * 1000.0, 2)
     details = (usage or {}).get("prompt_tokens_details")
     # preserving None when cached_tokens is omitted instead of coercing to 0
@@ -424,18 +399,12 @@ def run_self_test() -> None:
     assert t2[:2048] == t1, "Turn 2 must start with exact Turn 1 prompt IDs"
     assert t2[2048:2176] == m1, "Turn 2 middle slice must be exact M1 output IDs"
     assert t2[2176:] == suf, "Turn 2 tail must be exact new suffix IDs"
-    assert expected_cached == 2160, (
-        f"Expected 2160 cached tokens for 2048+128, got {expected_cached}"
-    )
+    assert expected_cached == 2160, f"Expected 2160 cached tokens for 2048+128, got {expected_cached}"
 
     # checking partial-block early stop (125 out -> 2,160) and full-block 129 out (-> 2,176)
-    _, expected_125 = build_next_turn_and_expected_cache(
-        t1, m1[:125], suf, block_size=16
-    )
+    _, expected_125 = build_next_turn_and_expected_cache(t1, m1[:125], suf, block_size=16)
     assert expected_125 == 2160, f"Expected 2160 for 2048+125, got {expected_125}"
-    _, expected_129 = build_next_turn_and_expected_cache(
-        t1, m1 + [9999], suf, block_size=16
-    )
+    _, expected_129 = build_next_turn_and_expected_cache(t1, m1 + [9999], suf, block_size=16)
     assert expected_129 == 2176, f"Expected 2176 for 2048+129, got {expected_129}"
     print("  PASS")
 
@@ -447,9 +416,7 @@ def run_self_test() -> None:
     assert broken0[0] != t2[0], "Index 0 must actually change"
     assert broken0[1:] == t2[1:], "Only index 0 should change"
     broken16 = make_broken_prefix(t2, mutate_index=16)
-    assert (
-        broken16[:16] == t2[:16] and broken16[16] != t2[16] and broken16[17:] == t2[17:]
-    )
+    assert broken16[:16] == t2[:16] and broken16[16] != t2[16] and broken16[17:] == t2[17:]
     print("  PASS")
 
     print("[self-test] Checking compute_request_metrics...")
@@ -490,9 +457,7 @@ def run_two_turn() -> None:
 
     warmup_ids = build_token_ids(tok, "unrelated_warmup_alpha", 256)
     turn1_ids = build_token_ids(tok, "session_one_turn_one_code", TURN1_PROMPT_LEN)
-    turn2_suffix_ids = build_token_ids(
-        tok, "session_one_turn_two_tool_output", TURN_SUFFIX_LEN
-    )
+    turn2_suffix_ids = build_token_ids(tok, "session_one_turn_two_tool_output", TURN_SUFFIX_LEN)
 
     rows: list[dict] = []
     by_arm_tag: dict[tuple[str, str], dict] = {}
@@ -504,39 +469,26 @@ def run_two_turn() -> None:
         proc = start_vllm(pc_flag, log_path)
         try:
             for ln in parse_kv_lines(log_path):
-                if any(
-                    k in ln.lower()
-                    for k in ["gpu kv", "maximum concurrency", "reserved"]
-                ):
+                if any(k in ln.lower() for k in ["gpu kv", "maximum concurrency", "reserved"]):
                     print("  ", ln)
 
             # running disjoint warmup and discarding it from JSONL
             _ = stream_completion(warmup_ids, max_tokens=16, return_token_ids=False)
 
             # running Turn 1 cold (2,048 prompt -> 128 exact output token IDs M1)
-            r_t1 = stream_completion(
-                turn1_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True
-            )
+            r_t1 = stream_completion(turn1_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True)
             m1_ids = r_t1["output_token_ids"]
             if len(m1_ids) != MAX_NEW_TOKENS:
-                raise RuntimeError(
-                    f"Expected {MAX_NEW_TOKENS} streamed output token IDs on Turn 1, got {len(m1_ids)}"
-                )
+                raise RuntimeError(f"Expected {MAX_NEW_TOKENS} streamed output token IDs on Turn 1, got {len(m1_ids)}")
 
             # running Turn 2 warm (Method A: Turn 1 + M1 + 384 new tokens = 2,560)
-            turn2_warm_ids, expected_cached = build_next_turn_and_expected_cache(
-                turn1_ids, m1_ids, turn2_suffix_ids, block_size=BLOCK_SIZE
-            )
+            turn2_warm_ids, expected_cached = build_next_turn_and_expected_cache(turn1_ids, m1_ids, turn2_suffix_ids, block_size=BLOCK_SIZE)
             expected_warm_cached = expected_cached
-            r_t2_warm = stream_completion(
-                turn2_warm_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True
-            )
+            r_t2_warm = stream_completion(turn2_warm_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True)
 
             # running Turn 2 broken-prefix control (token 0 mutated, identical length 2,560)
             turn2_broken_ids = make_broken_prefix(turn2_warm_ids, mutate_index=0)
-            r_t2_broken = stream_completion(
-                turn2_broken_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True
-            )
+            r_t2_broken = stream_completion(turn2_broken_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True)
 
             for tag, rec, exp_cache in [
                 ("turn1_cold", r_t1, 0),
@@ -567,29 +519,16 @@ def run_two_turn() -> None:
     for tag in ("turn1_cold", "turn2_warm", "turn2_broken"):
         on_r = by_arm_tag[("apc_on", tag)]
         off_r = by_arm_tag[("apc_off", tag)]
-        checks[f"prompt_sha_match_{tag}"] = (
-            on_r["prompt_sha256"] == off_r["prompt_sha256"]
-        )
+        checks[f"prompt_sha_match_{tag}"] = on_r["prompt_sha256"] == off_r["prompt_sha256"]
         checks[f"greedy_text_match_{tag}"] = on_r["output_text"] == off_r["output_text"]
-        checks[f"greedy_ids_match_{tag}"] = (
-            on_r["output_token_ids_sha256"] == off_r["output_token_ids_sha256"]
-        )
+        checks[f"greedy_ids_match_{tag}"] = on_r["output_token_ids_sha256"] == off_r["output_token_ids_sha256"]
         on_r["greedy_match_vs_off"] = checks[f"greedy_ids_match_{tag}"]
         off_r["greedy_match_vs_off"] = checks[f"greedy_ids_match_{tag}"]
 
-    checks["apc_on_turn2_warm_hits_expected"] = (
-        by_arm_tag[("apc_on", "turn2_warm")]["cached_tokens"] == expected_warm_cached
-    )
-    checks["apc_on_turn2_broken_is_zero"] = (
-        by_arm_tag[("apc_on", "turn2_broken")]["cached_tokens"] == 0
-    )
-    checks["apc_off_all_zero"] = all(
-        by_arm_tag[("apc_off", t)]["cached_tokens"] == 0
-        for t in ("turn1_cold", "turn2_warm", "turn2_broken")
-    )
-    checks["zero_preemptions"] = all(
-        r["metrics_delta"]["preemptions"] == 0 for r in rows
-    )
+    checks["apc_on_turn2_warm_hits_expected"] = by_arm_tag[("apc_on", "turn2_warm")]["cached_tokens"] == expected_warm_cached
+    checks["apc_on_turn2_broken_is_zero"] = by_arm_tag[("apc_on", "turn2_broken")]["cached_tokens"] == 0
+    checks["apc_off_all_zero"] = all(by_arm_tag[("apc_off", t)]["cached_tokens"] == 0 for t in ("turn1_cold", "turn2_warm", "turn2_broken"))
+    checks["zero_preemptions"] = all(r["metrics_delta"]["preemptions"] == 0 for r in rows)
 
     jsonl_path = OUT_DIR / "results.jsonl"
     with open(jsonl_path, "w", encoding="utf-8") as f:
@@ -621,14 +560,8 @@ def run_two_turn() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Two-turn Method A prefix-caching check"
-    )
-    parser.add_argument(
-        "--self-test",
-        action="store_true",
-        help="Run local unit checks without a GPU",
-    )
+    parser = argparse.ArgumentParser(description="Two-turn Method A prefix-caching check")
+    parser.add_argument("--self-test", action="store_true", help="Run local unit checks without a GPU")
     args = parser.parse_args()
     if args.self_test:
         run_self_test()

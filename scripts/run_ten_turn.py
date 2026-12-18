@@ -67,9 +67,7 @@ def build_rotated_arm_schedule(repeats: int) -> list[tuple[int, str, bool]]:
         # flipping ON/OFF order on even repeats to counterbalance time-order drift
         is_index_odd = i % 2 == 1
         rotated_list.append((i, "apc_on" if is_index_odd else "apc_off", is_index_odd))
-        rotated_list.append(
-            (i, "apc_off" if is_index_odd else "apc_on", not is_index_odd)
-        )
+        rotated_list.append((i, "apc_off" if is_index_odd else "apc_on", not is_index_odd))
     return rotated_list
 
 
@@ -110,21 +108,13 @@ def run_multi_turn_session(
             # grabbing the generated token IDs while dropping the raw list from JSONL
             prev_output_ids = result.pop("output_token_ids")
 
-            result.update(
-                {
-                    "turn": i,
-                    "expected_cached_tokens": 0,
-                    "expected_prefill_kv_tokens": len(turn1_ids),
-                }
-            )
+            result.update({"turn": i, "expected_cached_tokens": 0, "expected_prefill_kv_tokens": len(turn1_ids)})
 
             rows.append(result)
 
         else:
             # chaining previous prompt + previous model output + new turn suffix
-            turn_prompt_ids, max_cacheable = build_next_turn_and_expected_cache(
-                prev_prompt_ids, prev_output_ids, turn_suffixes[i - 2], block_size
-            )
+            turn_prompt_ids, max_cacheable = build_next_turn_and_expected_cache(prev_prompt_ids, prev_output_ids, turn_suffixes[i - 2], block_size)
             expected_cached = max_cacheable if prefix_caching else 0
             result = send_turn_fn(turn_prompt_ids)
             prev_prompt_ids = turn_prompt_ids
@@ -135,8 +125,7 @@ def run_multi_turn_session(
                     "turn": i,
                     "expected_cached_tokens": expected_cached,
                     # subtracting expected_cached to isolate uncached prompt tokens computed in prefill
-                    "expected_prefill_kv_tokens": len(turn_prompt_ids)
-                    - expected_cached,
+                    "expected_prefill_kv_tokens": len(turn_prompt_ids) - expected_cached,
                 }
             )
 
@@ -179,41 +168,20 @@ def run_self_test() -> None:
             "total_ms": 100.0,
         }
 
-    on_rows = run_multi_turn_session(
-        t1, suffixes, prefix_caching=True, send_turn_fn=fake_send
-    )
+    on_rows = run_multi_turn_session(t1, suffixes, prefix_caching=True, send_turn_fn=fake_send)
     assert len(on_rows) == 10, f"Expected 10 rows, got {len(on_rows)}"
-    assert "output_token_ids" not in on_rows[0], (
-        "Drop raw output_token_ids from JSONL rows"
-    )
+    assert "output_token_ids" not in on_rows[0], "Drop raw output_token_ids from JSONL rows"
     assert [r["turn"] for r in on_rows] == list(range(1, 11))
-    assert [r["prompt_len_sent"] for r in on_rows] == [
-        2048 + 512 * i for i in range(10)
+    assert [r["prompt_len_sent"] for r in on_rows] == [2048 + 512 * i for i in range(10)]
+    assert [r["expected_cached_tokens"] for r in on_rows] == [0, 2160, 2672, 3184, 3696, 4208, 4720, 5232, 5744, 6256], [
+        r["expected_cached_tokens"] for r in on_rows
     ]
-    assert [r["expected_cached_tokens"] for r in on_rows] == [
-        0,
-        2160,
-        2672,
-        3184,
-        3696,
-        4208,
-        4720,
-        5232,
-        5744,
-        6256,
-    ], [r["expected_cached_tokens"] for r in on_rows]
-    assert [r["expected_prefill_kv_tokens"] for r in on_rows] == [2048] + [400] * 9, [
-        r["expected_prefill_kv_tokens"] for r in on_rows
-    ]
+    assert [r["expected_prefill_kv_tokens"] for r in on_rows] == [2048] + [400] * 9, [r["expected_prefill_kv_tokens"] for r in on_rows]
 
-    off_rows = run_multi_turn_session(
-        t1, suffixes, prefix_caching=False, send_turn_fn=fake_send
-    )
+    off_rows = run_multi_turn_session(t1, suffixes, prefix_caching=False, send_turn_fn=fake_send)
     assert len(off_rows) == 10
     assert all(r["expected_cached_tokens"] == 0 for r in off_rows)
-    assert [r["expected_prefill_kv_tokens"] for r in off_rows] == [
-        2048 + 512 * i for i in range(10)
-    ]
+    assert [r["expected_prefill_kv_tokens"] for r in off_rows] == [2048 + 512 * i for i in range(10)]
     print("  PASS")
 
     print("\nAll local self-tests passed.")
@@ -235,10 +203,7 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
 
     warmup_ids = build_token_ids(tok, "unrelated_warmup_beta", 256)
     turn1_ids = build_token_ids(tok, "ten_turn_session_turn_1_code", TURN1_PROMPT_LEN)
-    turn_suffixes = [
-        build_token_ids(tok, f"ten_turn_session_turn_{t}_tool_output", TURN_SUFFIX_LEN)
-        for t in range(2, turns + 1)
-    ]
+    turn_suffixes = [build_token_ids(tok, f"ten_turn_session_turn_{t}_tool_output", TURN_SUFFIX_LEN) for t in range(2, turns + 1)]
 
     schedule = build_rotated_arm_schedule(repeats)
     all_rows: list[dict] = []
@@ -247,19 +212,10 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
 
     for rep_idx, arm_name, pc_flag in schedule:
         log_path = out_dir / f"vllm_r{rep_idx}_{arm_name}.log"
-        print(
-            f"\n[ten-turn] Repeat {rep_idx}/{repeats} | Starting vLLM ({arm_name})..."
-        )
+        print(f"\n[ten-turn] Repeat {rep_idx}/{repeats} | Starting vLLM ({arm_name})...")
         proc = start_vllm(pc_flag, log_path)
         try:
-            kv_lines = [
-                ln
-                for ln in parse_kv_lines(log_path)
-                if any(
-                    k in ln.lower()
-                    for k in ["gpu kv", "maximum concurrency", "reserved"]
-                )
-            ]
+            kv_lines = [ln for ln in parse_kv_lines(log_path) if any(k in ln.lower() for k in ["gpu kv", "maximum concurrency", "reserved"])]
             kv_slot_lines[f"r{rep_idx}_{arm_name}"] = kv_lines
             for ln in kv_lines:
                 print("  ", ln)
@@ -268,30 +224,15 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
             _ = stream_completion(warmup_ids, max_tokens=16, return_token_ids=False)
 
             def send_turn(prompt_ids: list[int]) -> dict:
-                rec = stream_completion(
-                    prompt_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True
-                )
+                rec = stream_completion(prompt_ids, max_tokens=MAX_NEW_TOKENS, return_token_ids=True)
                 if rec["output_token_ids_len"] != MAX_NEW_TOKENS:
-                    raise RuntimeError(
-                        f"Expected {MAX_NEW_TOKENS} output token IDs, got {rec['output_token_ids_len']}"
-                    )
+                    raise RuntimeError(f"Expected {MAX_NEW_TOKENS} output token IDs, got {rec['output_token_ids_len']}")
                 return rec
 
-            session_rows = run_multi_turn_session(
-                turn1_ids,
-                turn_suffixes,
-                prefix_caching=pc_flag,
-                send_turn_fn=send_turn,
-                block_size=BLOCK_SIZE,
-            )
+            session_rows = run_multi_turn_session(turn1_ids, turn_suffixes, prefix_caching=pc_flag, send_turn_fn=send_turn, block_size=BLOCK_SIZE)
 
             for row in session_rows:
-                full_row = {
-                    "repeat": rep_idx,
-                    "arm": arm_name,
-                    "prefix_caching": pc_flag,
-                    **row,
-                }
+                full_row = {"repeat": rep_idx, "arm": arm_name, "prefix_caching": pc_flag, **row}
                 all_rows.append(full_row)
                 by_key[(rep_idx, arm_name, full_row["turn"])] = full_row
                 md = full_row["metrics_delta"]
@@ -323,27 +264,15 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
     expected_total_reqs = repeats * 2 * turns
     checks = {
         "total_requests_match": len(all_rows) == expected_total_reqs,
-        "all_completion_tokens_128": all(
-            r["completion_tokens"] == MAX_NEW_TOKENS
-            and r["output_token_ids_len"] == MAX_NEW_TOKENS
-            for r in all_rows
-        ),
-        "no_missing_cached_tokens": all(
-            r["cached_tokens"] is not None for r in all_rows
-        ),
-        "all_cached_tokens_match_expected": all(
-            r["cached_tokens"] == r["expected_cached_tokens"] for r in all_rows
-        ),
+        "all_completion_tokens_128": all(r["completion_tokens"] == MAX_NEW_TOKENS and r["output_token_ids_len"] == MAX_NEW_TOKENS for r in all_rows),
+        "no_missing_cached_tokens": all(r["cached_tokens"] is not None for r in all_rows),
+        "all_cached_tokens_match_expected": all(r["cached_tokens"] == r["expected_cached_tokens"] for r in all_rows),
         "all_prefill_kv_computed_match_expected": all(
-            int(round(r["metrics_delta"]["prefill_kv_computed_tokens"]))
-            == r["expected_prefill_kv_tokens"]
-            for r in all_rows
+            int(round(r["metrics_delta"]["prefill_kv_computed_tokens"])) == r["expected_prefill_kv_tokens"] for r in all_rows
         ),
         "paired_prompt_sha256_match": paired_prompt_ok,
         "paired_greedy_ids_match": paired_greedy_ok,
-        "zero_preemptions": all(
-            r["metrics_delta"]["preemptions"] == 0 for r in all_rows
-        ),
+        "zero_preemptions": all(r["metrics_delta"]["preemptions"] == 0 for r in all_rows),
     }
 
     # computing per-turn medians across repeats for prefill time and TTFT
@@ -356,24 +285,10 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
                 "turn": t,
                 "prompt_tokens": on_ts[0]["prompt_len_sent"],
                 "on_cached_tokens": on_ts[0]["cached_tokens"],
-                "on_median_prefill_ms": round(
-                    statistics.median(
-                        x["metrics_delta"]["prefill_time_ms"] for x in on_ts
-                    ),
-                    2,
-                ),
-                "off_median_prefill_ms": round(
-                    statistics.median(
-                        x["metrics_delta"]["prefill_time_ms"] for x in off_ts
-                    ),
-                    2,
-                ),
-                "on_median_ttft_ms": round(
-                    statistics.median(x["ttft_ms"] for x in on_ts), 2
-                ),
-                "off_median_ttft_ms": round(
-                    statistics.median(x["ttft_ms"] for x in off_ts), 2
-                ),
+                "on_median_prefill_ms": round(statistics.median(x["metrics_delta"]["prefill_time_ms"] for x in on_ts), 2),
+                "off_median_prefill_ms": round(statistics.median(x["metrics_delta"]["prefill_time_ms"] for x in off_ts), 2),
+                "on_median_ttft_ms": round(statistics.median(x["ttft_ms"] for x in on_ts), 2),
+                "off_median_ttft_ms": round(statistics.median(x["ttft_ms"] for x in off_ts), 2),
             }
         )
 
@@ -422,24 +337,11 @@ def run_experiment(repeats: int, turns: int, out_dir: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Multi-turn Method A prefix-caching counting check"
-    )
-    parser.add_argument(
-        "--self-test", action="store_true", help="Run local unit checks without a GPU"
-    )
-    parser.add_argument(
-        "--repeats",
-        type=int,
-        default=DEFAULT_REPEATS,
-        help="Number of ON/OFF repeat pairs",
-    )
-    parser.add_argument(
-        "--turns", type=int, default=DEFAULT_TURNS, help="Number of turns per session"
-    )
-    parser.add_argument(
-        "--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output directory"
-    )
+    parser = argparse.ArgumentParser(description="Multi-turn Method A prefix-caching counting check")
+    parser.add_argument("--self-test", action="store_true", help="Run local unit checks without a GPU")
+    parser.add_argument("--repeats", type=int, default=DEFAULT_REPEATS, help="Number of ON/OFF repeat pairs")
+    parser.add_argument("--turns", type=int, default=DEFAULT_TURNS, help="Number of turns per session")
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="Output directory")
     args = parser.parse_args()
     if args.self_test:
         run_self_test()
