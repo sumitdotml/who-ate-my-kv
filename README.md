@@ -15,8 +15,10 @@ Pinned setup: `Qwen/Qwen3-0.6B` (BF16, `c1899de2`), `vllm==0.34.0`, `--block-siz
 These unit tests run on CPU without a GPU or model download:
 
 ```bash
-python3 scripts/run_two_turn.py --self-test
-python3 scripts/run_ten_turn.py --self-test
+python3 -m scripts.run_two_turn --self-test
+python3 -m scripts.run_ten_turn --self-test
+python3 -m scripts.build_prompts --self-test
+python3 -m scripts.run_multi_chat --self-test
 ```
 
 See [LOG.md](LOG.md) for chronological lab notes and measurements.

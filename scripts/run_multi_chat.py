@@ -17,11 +17,9 @@ optional forced-miss run that swaps token 0 on Turns 2..10.
 
 Examples::
 
-    $ python3 scripts/run_multi_chat.py --self-test
-    $ python3 scripts/run_multi_chat.py --budget tight --repeats 1 --out-dir results/multi_chat_check
+    $ python3 -m scripts.run_multi_chat --self-test
+    $ python3 -m scripts.run_multi_chat --budget tight --repeats 1 --out-dir results/multi_chat_check
 """
-
-from __future__ import annotations
 
 import argparse
 import asyncio
@@ -32,10 +30,8 @@ import sys
 import time
 from pathlib import Path
 
-# adding script directory to sys.path so imports work both locally and in Modal
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_ten_turn import build_rotated_arm_schedule  # noqa: E402
-from run_two_turn import (  # noqa: E402
+from scripts.run_ten_turn import build_rotated_arm_schedule
+from scripts.run_two_turn import (
     BASE_URL,
     BLOCK_SIZE,
     MAX_NEW_TOKENS,

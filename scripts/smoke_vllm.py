@@ -10,8 +10,6 @@ output equality across:
 Designed to run inside /content/vllm-venv on a Colab L4 or A100-40GB VM.
 """
 
-from __future__ import annotations
-
 import json
 import os
 import re

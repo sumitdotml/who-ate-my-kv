@@ -6,8 +6,6 @@ Local usage:
     modal volume get who-ate-my-kv-results run_ten_turn_a100-40gb results/
 """
 
-from __future__ import annotations
-
 import json
 import os
 import shlex
@@ -84,6 +82,7 @@ def run_script_remote(script: str, script_args: list[str], run_name: str, gpu_sp
 
     env = {
         **os.environ,
+        "PYTHONPATH": "/app",
         "VLLM_BIN": shutil.which("vllm") or "vllm",
         "OUT_DIR": str(out_dir),
         "PYTHONUNBUFFERED": "1",
@@ -92,7 +91,7 @@ def run_script_remote(script: str, script_args: list[str], run_name: str, gpu_sp
         "HF_HOME": "/cache/huggingface",
         "VLLM_CACHE_ROOT": "/cache/vllm",
     }
-    cmd = [sys.executable, f"/app/scripts/{script}", *script_args]
+    cmd = [sys.executable, "-m", f"scripts.{Path(script).stem}", *script_args]
     try:
         subprocess.run(cmd, env=env, check=True)
     finally:

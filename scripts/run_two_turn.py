@@ -15,8 +15,6 @@ Colab L4 run (inside /content/vllm-venv):
     /content/vllm-venv/bin/python /content/run_two_turn.py
 """
 
-from __future__ import annotations
-
 import argparse
 import hashlib
 import json

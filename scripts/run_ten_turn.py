@@ -6,7 +6,7 @@ tokens, reaching 6,656 prompt tokens on Turn 10) across rotated Cache ON and
 Cache OFF repeats with fresh vLLM restarts between every arm.
 
 Local unit checks (no GPU needed):
-    python3 scripts/run_ten_turn.py --self-test
+    python3 -m scripts.run_ten_turn --self-test
 
 Colab L4 dry run (1 repeat = 20 requests):
     /content/vllm-venv/bin/python /content/run_ten_turn.py --repeats 1
@@ -14,8 +14,6 @@ Colab L4 dry run (1 repeat = 20 requests):
 Colab A100-40GB full run (3 repeats = 60 requests, 7,680 output tokens):
     /content/vllm-venv/bin/python /content/run_ten_turn.py --repeats 3
 """
-
-from __future__ import annotations
 
 import argparse
 import json
@@ -25,9 +23,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-# adding script directory to sys.path so imports work from repo root or /content
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_two_turn import (  # noqa: E402
+from scripts.run_two_turn import (
     BLOCK_SIZE,
     KV_BYTES,
     MAX_NEW_TOKENS,

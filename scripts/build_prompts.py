@@ -21,30 +21,16 @@ control and prints a round-by-round KV-cache capacity table showing when the
 
 Examples::
 
-    $ python3 scripts/build_prompts.py --self-test
-    $ uv run python scripts/build_prompts.py --out prompts/16_chats_10_turns.json
+    $ python3 -m scripts.build_prompts --self-test
+    $ uv run python -m scripts.build_prompts --out prompts/16_chats_10_turns.json
 """
-
-from __future__ import annotations
 
 import argparse
 import json
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
-# adding script directory to sys.path so imports work both as a script and as a module
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_two_turn import (  # noqa: E402
-    BLOCK_SIZE,
-    MAX_NEW_TOKENS,
-    MODEL_ID,
-    MODEL_REV,
-    TURN1_PROMPT_LEN,
-    TURN_SUFFIX_LEN,
-    build_token_ids,
-    sha256_token_ids,
-)
+from scripts.run_two_turn import BLOCK_SIZE, MAX_NEW_TOKENS, MODEL_ID, MODEL_REV, TURN1_PROMPT_LEN, TURN_SUFFIX_LEN, build_token_ids, sha256_token_ids
 
 DEFAULT_NUM_SESSIONS = 16
 DEFAULT_TURNS = 10
