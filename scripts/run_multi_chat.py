@@ -369,9 +369,9 @@ async def run_arm_rounds_async(sessions: list[dict], turns: int, max_in_flight: 
 
 
 def verify_run(
-    records: list[dict],
+    request_results: list[dict],
     round_summaries: list[dict],
-    kv_log_lines_by_run: dict[str, list[str]],
+    kv_slot_lines: dict[str, list[str]],
     expected_kv_slots: int,
     budget: str,
     forced_miss: bool = False,
@@ -380,9 +380,9 @@ def verify_run(
     """Check the five validity gates from ``docs/protocol.md`` on collected results.
 
     Args:
-        records: Flat list of per-request dicts from one or more arms / repeats.
-        round_summaries: Per-round Prometheus delta dicts.
-        kv_log_lines_by_run: Mapping from run label to startup KV log lines.
+        request_results: Per-request dicts (the rows written to ``results.jsonl``).
+        round_summaries: Per-round Prometheus delta dicts (the rows written to ``round_summaries.jsonl``).
+        kv_slot_lines: Mapping from run label to startup KV log lines (``summary.json["kv_slot_lines"]``).
         expected_kv_slots: Expected GPU KV cache token slots (65,536 or 131,072).
         budget: Budget label (``"tight"`` or ``"roomy"``).
         forced_miss: True when checking a forced-miss control run.
@@ -391,12 +391,82 @@ def verify_run(
     Returns:
         Dict summarizing pass/fail status for each check plus any hash mismatches.
     """
-    _ = (records, round_summaries, kv_log_lines_by_run, expected_kv_slots, budget, forced_miss, expected_completion_tokens)
-    raise NotImplementedError("verify_run not implemented yet")
+    kv_target = f"GPU KV cache size: {expected_kv_slots:,} tokens"
+    has_expected_kv_slots = bool(kv_slot_lines)
+    for lines in kv_slot_lines.values():
+        if not any(kv_target in line for line in lines):
+            has_expected_kv_slots = False
+
+    has_exact_output_lengths = bool(request_results)
+    for result in request_results:
+        if result["completion_tokens"] != expected_completion_tokens or result["finish_reason"] != "length":
+            has_exact_output_lengths = False
+
+    total_preemptions = sum(summary["preemptions"] for summary in round_summaries)
+
+    has_zero_hits_when_cache_off = True
+    has_all_cache_counts = True
+    has_full_cache_on_roomy = True
+
+    for result in request_results:
+        if result["arm"] == "apc_off" and result["cached_tokens"] != 0:
+            has_zero_hits_when_cache_off = False
+        if result["arm"] in ("apc_on", "forced_miss") and result["cached_tokens"] is None:
+            has_all_cache_counts = False
+        if budget == "roomy" and not forced_miss and result["arm"] == "apc_on" and result["cached_tokens"] != result["expected_cached_tokens"]:
+            has_full_cache_on_roomy = False
+
+    has_zero_preemptions_on_roomy = (total_preemptions == 0) if budget == "roomy" and not forced_miss else True
+
+    has_zero_hits_on_forced_miss = True
+    if forced_miss:
+        for result in request_results:
+            if result["turn"] >= 2 and result["cached_tokens"] != 0:
+                has_zero_hits_on_forced_miss = False
+
+    prompt_hashes_by_turn = {}
+    output_hashes_by_turn = {}
+    for result in request_results:
+        chat_turn = (result["session_id"], result["turn"])
+        prompt_hashes_by_turn.setdefault(chat_turn, set()).add(result["prompt_sha256"])
+        output_hashes_by_turn.setdefault(chat_turn, set()).add(result["output_token_ids_sha256"])
+
+    prompt_mismatches = []
+    output_mismatches = []
+    for session_id, turn in sorted(prompt_hashes_by_turn):
+        if len(prompt_hashes_by_turn[(session_id, turn)]) > 1:
+            prompt_mismatches.append(f"{session_id}:T{turn}")
+        if len(output_hashes_by_turn[(session_id, turn)]) > 1:
+            output_mismatches.append(f"{session_id}:T{turn}")
+    are_hashes_matching = not prompt_mismatches and not output_mismatches
+
+    is_valid = (
+        has_expected_kv_slots
+        and has_exact_output_lengths
+        and has_zero_hits_when_cache_off
+        and has_all_cache_counts
+        and has_full_cache_on_roomy
+        and has_zero_preemptions_on_roomy
+        and has_zero_hits_on_forced_miss
+    )
+    return {
+        "has_expected_kv_slots": has_expected_kv_slots,
+        "has_exact_output_lengths": has_exact_output_lengths,
+        "has_zero_hits_when_cache_off": has_zero_hits_when_cache_off,
+        "has_all_cache_counts": has_all_cache_counts,
+        "has_full_cache_on_roomy": has_full_cache_on_roomy,
+        "has_zero_preemptions_on_roomy": has_zero_preemptions_on_roomy,
+        "has_zero_hits_on_forced_miss": has_zero_hits_on_forced_miss,
+        "total_preemptions": total_preemptions,
+        "prompt_mismatches": prompt_mismatches,
+        "output_mismatches": output_mismatches,
+        "are_hashes_matching": are_hashes_matching,
+        "is_valid": is_valid,
+    }
 
 
 def run_self_test() -> None:
-    """Run local CPU checks for dataset loading, prompt building, and round orchestration."""
+    """Run local CPU checks for dataset loading, prompt building, rounds, and verification."""
     print("[self-test] Checking load_prompts_dataset...")
     dataset = load_prompts_dataset(DEFAULT_PROMPTS_PATH)
     sessions = dataset["sessions"]
@@ -493,7 +563,66 @@ def run_self_test() -> None:
     for r in records:
         assert r["expected_cached_tokens"] == (0, 2160, 2672)[r["turn"] - 1], r
     print("  PASS")
-    print("[self-test] All checks passed (verify_run not implemented yet).")
+
+    print("[self-test] Checking verify_run...")
+    roomy_kv_logs = {
+        "roomy_r1_apc_on": ["GPU KV cache size: 131,072 tokens, Maximum concurrency: 8.00x"],
+        "roomy_r1_apc_off": ["GPU KV cache size: 131,072 tokens, Maximum concurrency: 8.00x"],
+    }
+    clean_records = [
+        {
+            "session_id": "session_01",
+            "turn": 2,
+            "arm": "apc_on",
+            "completion_tokens": MAX_NEW_TOKENS,
+            "finish_reason": "length",
+            "cached_tokens": 2160,
+            "expected_cached_tokens": 2160,
+            "prompt_sha256": "p_hash",
+            "output_token_ids_sha256": "o_hash",
+        },
+        {
+            "session_id": "session_01",
+            "turn": 2,
+            "arm": "apc_off",
+            "completion_tokens": MAX_NEW_TOKENS,
+            "finish_reason": "length",
+            "cached_tokens": 0,
+            "expected_cached_tokens": 0,
+            "prompt_sha256": "p_hash",
+            "output_token_ids_sha256": "o_hash",
+        },
+    ]
+    clean_rounds = [{"turn": 2, "preemptions": 0.0}]
+    clean_report = verify_run(clean_records, clean_rounds, roomy_kv_logs, expected_kv_slots=131_072, budget="roomy")
+    assert clean_report["is_valid"] is True and clean_report["are_hashes_matching"] is True, clean_report
+
+    flipped_records = [clean_records[0], {**clean_records[1], "output_token_ids_sha256": "o_hash_flipped"}]
+    flipped_report = verify_run(flipped_records, clean_rounds, roomy_kv_logs, expected_kv_slots=131_072, budget="roomy")
+    assert flipped_report["is_valid"] is True, flipped_report
+    assert flipped_report["are_hashes_matching"] is False and flipped_report["output_mismatches"] == ["session_01:T2"], flipped_report
+
+    missing_cache_records = [{**clean_records[0], "cached_tokens": None}, clean_records[1]]
+    missing_report = verify_run(missing_cache_records, clean_rounds, roomy_kv_logs, expected_kv_slots=131_072, budget="roomy")
+    assert missing_report["has_all_cache_counts"] is False and missing_report["is_valid"] is False, missing_report
+
+    tight_kv_logs = {"tight_r1_apc_on": ["GPU KV cache size: 65,536 tokens, Maximum concurrency: 4.00x"]}
+    tight_preempt_report = verify_run(
+        [{**clean_records[0], "cached_tokens": 512}], [{"turn": 2, "preemptions": 2.0}], tight_kv_logs, expected_kv_slots=65_536, budget="tight"
+    )
+    assert tight_preempt_report["is_valid"] is True and tight_preempt_report["total_preemptions"] == 2.0, tight_preempt_report
+
+    forced_miss_bad = verify_run(
+        [{**clean_records[0], "arm": "forced_miss", "cached_tokens": 16, "expected_cached_tokens": 0}],
+        clean_rounds,
+        tight_kv_logs,
+        expected_kv_slots=65_536,
+        budget="tight",
+        forced_miss=True,
+    )
+    assert forced_miss_bad["has_zero_hits_on_forced_miss"] is False and forced_miss_bad["is_valid"] is False, forced_miss_bad
+    print("  PASS")
+    print("[self-test] All checks passed.")
 
 
 async def run_arm_live(
@@ -523,7 +652,8 @@ async def run_arm_live(
             sessions=sessions, turns=turns, max_in_flight=max_in_flight, forced_miss=forced_miss, client=client
         )
         run_tags = {"budget": budget, "arm": arm, "repeat": repeat, "forced_miss": forced_miss}
-        return [{**r, **run_tags} for r in records], [{**s, **run_tags} for s in round_summaries]
+        record_tags = {**run_tags, "expected_cached_tokens": 0} if arm == "apc_off" else run_tags
+        return [{**r, **record_tags} for r in records], [{**s, **run_tags} for s in round_summaries]
 
 
 def run_experiment(args: argparse.Namespace) -> None:
@@ -545,9 +675,9 @@ def run_experiment(args: argparse.Namespace) -> None:
     if args.forced_miss:
         plan.append(("tight", 1, "forced_miss", True, True))
 
-    records: list[dict] = []
+    request_results: list[dict] = []
     round_summaries: list[dict] = []
-    kv_lines_by_run: dict[str, list[str]] = {}
+    kv_slot_lines: dict[str, list[str]] = {}
     results_path = out_dir / "results.jsonl"
     rounds_path = out_dir / "round_summaries.jsonl"
 
@@ -557,24 +687,24 @@ def run_experiment(args: argparse.Namespace) -> None:
         print(f"\n[multi-chat] Starting vLLM for {label}...")
         proc = start_vllm_multi(prefix_caching, BUDGETS[budget][0], log_path)
         try:
-            kv_lines_by_run[label] = parse_kv_lines(log_path)
-            arm_records, arm_rounds = asyncio.run(run_arm_live(sessions, args.turns, args.max_in_flight, budget, arm, repeat, forced_miss))
+            kv_slot_lines[label] = parse_kv_lines(log_path)
+            arm_results, arm_rounds = asyncio.run(run_arm_live(sessions, args.turns, args.max_in_flight, budget, arm, repeat, forced_miss))
         finally:
             stop_vllm(proc)
 
         for summary in arm_rounds:
-            cached = sorted(r["cached_tokens"] for r in arm_records if r["turn"] == summary["turn"] and r["cached_tokens"] is not None)
+            cached = sorted(r["cached_tokens"] for r in arm_results if r["turn"] == summary["turn"] and r["cached_tokens"] is not None)
             print(
                 f"  {label} round {summary['turn']:2d} | cached_tokens "
                 f"min={cached[0] if cached else None} max={cached[-1] if cached else None} "
                 f"| preemptions={summary['preemptions']:.0f}"
             )
-        records += arm_records
+        request_results += arm_results
         round_summaries += arm_rounds
         # rewriting both files after every arm so a crash keeps the finished arms
         with open(results_path, "w", encoding="utf-8") as f:
-            for r in records:
-                row = {k: v for k, v in r.items() if k != "output_token_ids"}
+            for result in request_results:
+                row = {k: v for k, v in result.items() if k != "output_token_ids"}
                 f.write(json.dumps(row) + "\n")
         with open(rounds_path, "w", encoding="utf-8") as f:
             for summary in round_summaries:
@@ -590,22 +720,16 @@ def run_experiment(args: argparse.Namespace) -> None:
         def in_group(row: dict) -> bool:
             return row["budget"] == budget and row["forced_miss"] is forced_miss
 
-        # catching NotImplementedError until verify_run is implemented
-        try:
-            verification[name] = verify_run(
-                [r for r in records if in_group(r)],
-                [s for s in round_summaries if in_group(s)],
-                {
-                    label: lines
-                    for label, lines in kv_lines_by_run.items()
-                    if label.startswith(budget) and label.endswith("forced_miss") is forced_miss
-                },
-                expected_kv_slots=BUDGETS[budget][1],
-                budget=budget,
-                forced_miss=forced_miss,
-            )
-        except NotImplementedError:
-            verification[name] = {"not_checked": "verify_run not written yet"}
+        verification[name] = verify_run(
+            request_results=[row for row in request_results if in_group(row)],
+            round_summaries=[row for row in round_summaries if in_group(row)],
+            kv_slot_lines={
+                label: lines for label, lines in kv_slot_lines.items() if label.startswith(budget) and label.endswith("forced_miss") is forced_miss
+            },
+            expected_kv_slots=BUDGETS[budget][1],
+            budget=budget,
+            forced_miss=forced_miss,
+        )
 
     summary_path = out_dir / "summary.json"
     summary_path.write_text(
@@ -619,15 +743,15 @@ def run_experiment(args: argparse.Namespace) -> None:
                 "max_in_flight": args.max_in_flight,
                 "repeats": args.repeats,
                 "plan": [f"{b}_r{rep}_{arm}" for b, rep, arm, _, _ in plan],
-                "total_requests": len(records),
-                "kv_slot_lines": kv_lines_by_run,
+                "total_requests": len(request_results),
+                "kv_slot_lines": kv_slot_lines,
                 "verification": verification,
             },
             indent=2,
         ),
         encoding="utf-8",
     )
-    print(f"\n[multi-chat] Saved {results_path} ({len(records)} rows), {rounds_path}")
+    print(f"\n[multi-chat] Saved {results_path} ({len(request_results)} rows), {rounds_path}")
     print(f"[multi-chat] Saved {summary_path}")
     print(json.dumps(verification, indent=2))
 
