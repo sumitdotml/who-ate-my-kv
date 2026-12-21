@@ -92,7 +92,7 @@ In my single-chat baseline (`results/ten_turn_a100_r3/`), Cache ON made Turn 10 
 ### Server startup flags
 
 - `--kv-cache-memory-bytes` locks the exact KV cache size (`7.0 GiB` or `14.0 GiB`).
-- `--enable-prefix-caching` or `--no-enable-prefix-caching` turns prefix caching ON or OFF for that branch.
+- `--enable-prefix-caching` or `--disable-prefix-caching` turns prefix caching ON or OFF for that branch.
 - `--enable-prompt-tokens-details` makes vLLM return `cached_tokens` on every response.
 - `--enable-per-request-metrics` makes vLLM attach server-side queue wait and TTFT directly to each response.
 
@@ -102,7 +102,7 @@ Every request hits streaming `/v1/completions` (`stream=true`, `stream_options.i
 
 - Identity and text checks (`session_id`, `turn`, `arm`, `repeat`, `budget`, `prompt_len_sent`, `prompt_sha256`, `output_token_ids_sha256`, `completion_tokens`, `finish_reason`).
 - Cache reuse (`cached_tokens`, where `null` stays distinct from `0` so a missing field never looks like a cache miss).
-- Timings from the client (`ttft_ms`, `total_ms`) and from the server (`time_to_first_token_ms`, `queue_time_ms` for the wait from prompt arrival until prefill starts, and `server_prefill_ms = time_to_first_token_ms - queue_time_ms` for actual GPU prefill time).
+- Timings from the client (`ttft_ms`, `total_ms`) and from the server (`time_to_first_token_ms`, which in `vllm==0.34.0` starts when the request is scheduled and therefore already excludes queue wait, plus `queue_time_ms` for arrival-to-schedule wait, `generation_time_ms`, `mean_itl_ms`, and `tokens_per_second`).
 
 ### Saved after every round (`/metrics` snapshots)
 

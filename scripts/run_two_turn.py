@@ -158,8 +158,11 @@ def parse_prometheus_metrics(metrics_text: str) -> dict[str, float]:
 
     Returns:
         Dict mapping each name in `TRACKED_METRICS` to its summed float value.
+
+    Raises:
+        KeyError: If any counter in `TRACKED_METRICS` is absent from `/metrics`.
     """
-    totals: dict[str, float] = {m: 0.0 for m in TRACKED_METRICS}
+    totals: dict[str, float] = {}
     for line in metrics_text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -168,11 +171,11 @@ def parse_prometheus_metrics(metrics_text: str) -> dict[str, float]:
             continue
         # stripping Prometheus {label=...} metadata so matching uses the bare metric name
         metric_name = parts[0].split("{", 1)[0]
-        if metric_name in totals:
-            try:
-                totals[metric_name] += float(parts[-1])
-            except ValueError:
-                pass
+        if metric_name in TRACKED_METRICS:
+            totals[metric_name] = totals.get(metric_name, 0.0) + float(parts[-1])
+    missing = [m for m in TRACKED_METRICS if m not in totals]
+    if missing:
+        raise KeyError(f"Missing tracked vLLM /metrics counters: {missing}")
     return totals
 
 
@@ -443,6 +446,18 @@ def run_self_test() -> None:
     assert abs(delta["queue_time_ms"] - 1.5) < 1e-6, delta
     assert abs(delta["prefill_time_ms"] - 45.0) < 1e-6, delta
     assert delta["prefill_kv_computed_tokens"] == 400.0, delta
+    print("  PASS")
+
+    print("[self-test] Checking parse_prometheus_metrics...")
+    sample_text = "\n".join(f'{name}{{engine="0"}} {i + 1.5}' for i, name in enumerate(TRACKED_METRICS))
+    parsed = parse_prometheus_metrics(sample_text)
+    assert parsed[TRACKED_METRICS[0]] == 1.5 and parsed[TRACKED_METRICS[-1]] == len(TRACKED_METRICS) + 0.5, parsed
+    try:
+        parse_prometheus_metrics('vllm:num_preemptions_total{engine="0"} 0.0\n')
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("parse_prometheus_metrics must raise KeyError when tracked counters are missing")
     print("  PASS")
 
     print("\nAll local self-tests passed.")
