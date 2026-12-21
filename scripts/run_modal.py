@@ -20,6 +20,7 @@ import modal
 
 APP_NAME = "who-ate-my-kv"
 SCRIPTS_DIR = Path(__file__).resolve().parent
+PROMPTS_DIR = SCRIPTS_DIR.parent / "prompts"
 
 # defaulting to explicit A100-40GB so Modal never upgrades silently to 80 GB
 DEFAULT_GPU = "A100-40GB"
@@ -34,6 +35,8 @@ image = (
     .apt_install("build-essential")
     .uv_pip_install("vllm==0.34.0", "httpx>=0.27")
     .add_local_dir(SCRIPTS_DIR, remote_path="/app/scripts", ignore=["__pycache__", "*.pyc"])
+    # copying the frozen prompts so run_multi_chat.py finds /app/prompts in the container
+    .add_local_dir(PROMPTS_DIR, remote_path="/app/prompts")
 )
 
 
