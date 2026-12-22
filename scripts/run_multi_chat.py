@@ -51,7 +51,7 @@ BUDGETS: dict[str, tuple[int, int]] = {"tight": (7 * 1024**3, 65_536), "roomy": 
 
 DEFAULT_MAX_IN_FLIGHT = 4
 DEFAULT_REPEATS = 3
-DEFAULT_PROMPTS_PATH = Path(__file__).resolve().parent.parent / "prompts" / "16_chats_10_turns.json"
+DEFAULT_PROMPTS_PATH = Path("prompts/16_chats_10_turns.json")
 DEFAULT_OUT_DIR = Path(os.environ.get("OUT_DIR", "/content/multi_chat_results"))
 
 # starting at token ID 3000 so the warmup shares no first block with any chat

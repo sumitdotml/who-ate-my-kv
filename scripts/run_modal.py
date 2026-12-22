@@ -17,8 +17,8 @@ from pathlib import Path
 import modal
 
 APP_NAME = "who-ate-my-kv"
-SCRIPTS_DIR = Path(__file__).resolve().parent
-PROMPTS_DIR = SCRIPTS_DIR.parent / "prompts"
+SCRIPTS_DIR = Path("scripts")
+PROMPTS_DIR = Path("prompts")
 
 # defaulting to explicit A100-40GB so Modal never upgrades silently to 80 GB
 DEFAULT_GPU = "A100-40GB"
@@ -93,7 +93,7 @@ def run_script_remote(script: str, script_args: list[str], run_name: str, gpu_sp
     }
     cmd = [sys.executable, "-m", f"scripts.{Path(script).stem}", *script_args]
     try:
-        subprocess.run(cmd, env=env, check=True)
+        subprocess.run(cmd, cwd="/app", env=env, check=True)
     finally:
         # committing volumes even on failure so partial logs are never lost
         results_vol.commit()
