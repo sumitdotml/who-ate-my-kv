@@ -1,0 +1,6 @@
+{"turn": 1, "preemptions": 0.0, "prefill_kv_computed_tokens": 12288.0, "prefix_cache_hits": 0.0, "prefix_cache_queries": 12288.0, "budget": "tight", "arm": "apc_on", "repeat": 1, "forced_miss": false}
+{"turn": 2, "preemptions": 0.0, "prefill_kv_computed_tokens": 2400.0, "prefix_cache_hits": 12960.0, "prefix_cache_queries": 15360.0, "budget": "tight", "arm": "apc_on", "repeat": 1, "forced_miss": false}
+{"turn": 3, "preemptions": 0.0, "prefill_kv_computed_tokens": 2400.0, "prefix_cache_hits": 16032.0, "prefix_cache_queries": 18432.0, "budget": "tight", "arm": "apc_on", "repeat": 1, "forced_miss": false}
+{"turn": 1, "preemptions": 0.0, "prefill_kv_computed_tokens": 12288.0, "prefix_cache_hits": 0.0, "prefix_cache_queries": 0.0, "budget": "tight", "arm": "apc_off", "repeat": 1, "forced_miss": false}
+{"turn": 2, "preemptions": 0.0, "prefill_kv_computed_tokens": 15360.0, "prefix_cache_hits": 0.0, "prefix_cache_queries": 0.0, "budget": "tight", "arm": "apc_off", "repeat": 1, "forced_miss": false}
+{"turn": 3, "preemptions": 0.0, "prefill_kv_computed_tokens": 18432.0, "prefix_cache_hits": 0.0, "prefix_cache_queries": 0.0, "budget": "tight", "arm": "apc_off", "repeat": 1, "forced_miss": false}

@@ -1,0 +1,9 @@
+{
+  "gpu_spec": "L4",
+  "gpu_name": "NVIDIA L4",
+  "nvidia_smi": "NVIDIA L4, 620.70.10, 23034 MiB",
+  "vllm": "0.34.0",
+  "torch": "2.14.0+cu130",
+  "cuda": "13.0",
+  "transformers": "5.22.2"
+}
