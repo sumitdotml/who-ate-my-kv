@@ -8,6 +8,13 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ## 2026-12-23
 
+### 12:06 JST - Published the write-up and fixed what the fact-check caught
+
+- Wrote the final report. It is live at [sumit.ml/research/who-ate-my-kv](https://sumit.ml/research/who-ate-my-kv/), and the markdown source is [docs/report.md](docs/report.md).
+- Figure 2B was plotting the median of the 3 runs for `session_04` Turn 6 (`87.6 / 35.6 / 154.7 ms`), while the table next to it quotes Run 1 (`87.92 / 35.20 / 158.09 ms`). [scripts/analyze_results.py](scripts/analyze_results.py) now plots the Run 1 row, so the figure and the table show the same request.
+- Renamed 2 labels that claimed more than I measured. Server TTFT is no longer called "GPU prefill", because it also includes the time a request spends sharing forward passes with other chats. The leftover between client TTFT and (server TTFT + queue wait) is now "unattributed", since I never measured where it goes.
+- Wanna make a quick correction to the entry below: I wrote that the Tight pool started collapsing "mid-Round 5". It was Chat 13 of 16, with only `240` free slots left, so "late in Round 5" is the accurate wording. The README and Figure 1A now say that too.
+
 ### 01:08 JST - Ran the full 16-chat 10-turn A100-40GB sweep and built the analysis plots
 
 - Finished [scripts/run_multi_chat.py](scripts/run_multi_chat.py) (synchronized 16-chat rounds capped at `max_in_flight=4`, live Method A reply chaining, round-level `/metrics` deltas, and `verify_run` checking all 5 gates from [docs/protocol.md](docs/protocol.md)). Before touching A100-40GB, I caught and fixed 2 small measurement bugs. In `vllm==0.34.0`, `time_to_first_token_ms` already starts at scheduling rather than HTTP arrival, so subtracting `queue_time_ms` would double-subtract queue wait. I also changed `parse_prometheus_metrics` in [scripts/run_two_turn.py](scripts/run_two_turn.py) to raise `KeyError` when a tracked counter is absent instead of silently returning `0.0`, packaged `scripts/` with [`scripts/__init__.py`](scripts/__init__.py) to remove `sys.path` hacks, and passed a 36-request Modal L4 dry run ([results/multi_chat_l4_dry/](results/multi_chat_l4_dry/), `is_valid: true`, 18/18 paired hash agreement).
