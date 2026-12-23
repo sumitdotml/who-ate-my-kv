@@ -10,7 +10,7 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ### 12:06 JST - Published the write-up and fixed what the fact-check caught
 
-- Wrote the final report. It is live at [sumit.ml/research/who-ate-my-kv](https://sumit.ml/research/who-ate-my-kv/), and the markdown source is [docs/report.md](docs/report.md).
+- Wrote the final report. It is live at [sumit.ml/research/vllm-prefix-cache-eviction](https://sumit.ml/research/vllm-prefix-cache-eviction/), and the markdown source is [docs/report.md](docs/report.md).
 - Figure 2B was plotting the median of the 3 runs for `session_04` Turn 6 (`87.6 / 35.6 / 154.7 ms`), while the table next to it quotes Run 1 (`87.92 / 35.20 / 158.09 ms`). [scripts/analyze_results.py](scripts/analyze_results.py) now plots the Run 1 row, so the figure and the table show the same request.
 - Renamed 2 labels that claimed more than I measured. Server TTFT is no longer called "GPU prefill", because it also includes the time a request spends sharing forward passes with other chats. The leftover between client TTFT and (server TTFT + queue wait) is now "unattributed", since I never measured where it goes.
 - Wanna make a quick correction to the entry below: I wrote that the Tight pool started collapsing "mid-Round 5". It was Chat 13 of 16, with only `240` free slots left, so "late in Round 5" is the accurate wording. The README and Figure 1A now say that too.

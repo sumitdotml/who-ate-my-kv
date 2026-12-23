@@ -1,6 +1,6 @@
-# Who Ate My KV? Measuring When vLLM Prefix Caching Stops Helping
+# When LRU Eviction Cancels Out vLLM Prefix Caching
 
-This is the markdown source. The published version, with margin notes and a third figure, is at [sumit.ml/research/who-ate-my-kv](https://sumit.ml/research/who-ate-my-kv/).
+This is the markdown source. The published version, with margin notes and a third figure, is at [sumit.ml/research/vllm-prefix-cache-eviction](https://sumit.ml/research/vllm-prefix-cache-eviction/).
 
 ## TL;DR (kinda)
 

@@ -2,7 +2,7 @@
 
 An experiment where I measure when automatic prefix caching in production vLLM stops helping as 16 independent growing multi-turn chats compete for a fixed KV-cache pool.
 
-I did a full write-up at [my research site](https://sumit.ml/research/who-ate-my-kv/), and its markdown source is [docs/report.md](docs/report.md).
+I did a full write-up at [my research site](https://sumit.ml/research/vllm-prefix-cache-eviction/), and its markdown source is [docs/report.md](docs/report.md).
 
 The setup uses `Qwen/Qwen3-0.6B` in BF16, `vllm==0.34.0`, exact token-ID replay, and 4 requests in flight (`max_in_flight=4`) on 1 Modal `NVIDIA A100-SXM4-40GB`. I ran 3 fresh server restarts each for Tight (`7.0 GiB`) and Roomy (`14.0 GiB`), plus 1 forced-miss control run, for `13` fresh vLLM restarts and `2,080` requests total.
 
