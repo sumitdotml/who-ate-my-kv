@@ -208,9 +208,9 @@ def plot_eviction_figure(request_results: list[dict], out_path: Path) -> None:
     )
 
     ax_left.annotate(
-        "Pool overflows mid-Round 5\n(67,328 > 65,536 slots)",
+        "Pool overflows late in Round 5\n(only 240 free slots at Chat 13)",
         xy=(5.0, 3696),
-        xytext=(1.15, 4550),
+        xytext=(1.05, 4550),
         fontsize=9.2,
         color=TIGHT_ON_COLOR,
         fontweight="bold",
@@ -320,7 +320,7 @@ def plot_ttft_figure(request_results: list[dict], out_path: Path) -> None:
         0.07,
         0.89,
         "Left: median server TTFT across 3 fresh runs (48 requests/round). "
-        "Right: one exact request (Chat 4, Turn 6, 4,608 prompt tokens) compared across Roomy ON, Tight ON, and Tight OFF.",
+        "Right: 1 exact request (Chat 4, Turn 6, Run 1, 4,608 prompt tokens) across Roomy ON, Tight ON, and Tight OFF.",
         fontsize=9.6,
         color=MUTED_COLOR,
     )
@@ -376,7 +376,7 @@ def plot_ttft_figure(request_results: list[dict], out_path: Path) -> None:
     )
 
     ax_left.annotate(
-        "3.8x jump in one round\n(21.4 -> 81.6 ms)",
+        "3.8x jump in 1 round\n(21.4 -> 81.6 ms)",
         xy=(6, 81.57),
         xytext=(2.3, 98),
         fontsize=9.2,
@@ -395,24 +395,28 @@ def plot_ttft_figure(request_results: list[dict], out_path: Path) -> None:
 
     ax_left.set_title("A. Median server TTFT by round (3 fresh runs)", fontsize=11.5, fontweight="bold", color=TEXT_COLOR, loc="left", pad=10)
     ax_left.set_xlabel("Round (prompt length in tokens)", fontsize=10, color=TEXT_COLOR, labelpad=8)
-    ax_left.set_ylabel("Server TTFT (ms, GPU prefill after scheduling)", fontsize=10, color=TEXT_COLOR)
+    ax_left.set_ylabel("Server TTFT (ms, after scheduling)", fontsize=10, color=TEXT_COLOR)
     ax_left.set_xticks(turns)
     ax_left.set_xticklabels([f"R{r['turn']}\n{r['prompt_len'] / 1000:.1f}k" for r in roomy_on], fontsize=8.8)
     ax_left.set_ylim(0, 152)
     ax_left.legend(loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0", fontsize=8.8)
 
-    def _chat_med(budget: str, arm: str, turn: int) -> tuple[float, float, float, int]:
-        sub = [r for r in request_results if r["session_id"] == "session_04" and r["budget"] == budget and r["arm"] == arm and r["turn"] == turn]
-        srv = statistics.median(r["time_to_first_token_ms"] for r in sub)
-        q = statistics.median(r["queue_time_ms"] for r in sub)
-        cli = statistics.median(r["ttft_ms"] for r in sub)
-        http = max(0.0, cli - srv - q)
-        return srv, q, http, int(statistics.median(r["cached_tokens"] for r in sub))
+    def _chat_run1(budget: str, arm: str, turn: int) -> tuple[float, float, float, int]:
+        row = next(
+            r
+            for r in request_results
+            if r["session_id"] == "session_04" and r["budget"] == budget and r["repeat"] == 1 and r["arm"] == arm and r["turn"] == turn
+        )
+        srv = row["time_to_first_token_ms"]
+        q = row["queue_time_ms"]
+        cli = row["ttft_ms"]
+        unattributed = max(0.0, cli - srv - q)
+        return srv, q, unattributed, int(row["cached_tokens"])
 
     bars = [
-        ("Roomy 14 GiB\nCache ON\n(4,208 / 4,208 cached)", *_chat_med("roomy", "apc_on", 6)),
-        ("Tight 7 GiB\nCache ON\n(1,168 / 4,208; 72% evicted)", *_chat_med("tight", "apc_on", 6)),
-        ("Tight 7 GiB\nCache OFF\n(0 / 4,208 cached)", *_chat_med("tight", "apc_off", 6)),
+        ("Roomy 14 GiB\nCache ON\n(4,208 / 4,208 cached)", *_chat_run1("roomy", "apc_on", 6)),
+        ("Tight 7 GiB\nCache ON\n(1,168 / 4,208; 72% evicted)", *_chat_run1("tight", "apc_on", 6)),
+        ("Tight 7 GiB\nCache OFF\n(0 / 4,208 cached)", *_chat_run1("tight", "apc_off", 6)),
     ]
     labels = [b[0] for b in bars]
     srv_vals = [b[1] for b in bars]
@@ -422,9 +426,11 @@ def plot_ttft_figure(request_results: list[dict], out_path: Path) -> None:
 
     _style_axes(ax_right)
     w = 0.50
-    ax_right.bar(x, srv_vals, width=w, color=ROOMY_ON_COLOR, label="Server TTFT (GPU prefill)", zorder=3)
-    ax_right.bar(x, q_vals, width=w, bottom=srv_vals, color=QUEUE_COLOR, label="Queue wait (waiting for GPU)", zorder=3)
-    ax_right.bar(x, http_vals, width=w, bottom=np.array(srv_vals) + np.array(q_vals), color=HTTP_COLOR, label="Client HTTP/SSE overhead", zorder=3)
+    ax_right.bar(x, srv_vals, width=w, color=ROOMY_ON_COLOR, label="Server TTFT (prefill + shared forward-pass wait)", zorder=3)
+    ax_right.bar(x, q_vals, width=w, bottom=srv_vals, color=QUEUE_COLOR, label="Queue wait (waiting to be scheduled)", zorder=3)
+    ax_right.bar(
+        x, http_vals, width=w, bottom=np.array(srv_vals) + np.array(q_vals), color=HTTP_COLOR, label="Host / HTTP / SSE (unattributed)", zorder=3
+    )
 
     for idx, (srv, q, http) in enumerate(zip(srv_vals, q_vals, http_vals, strict=True)):
         total = srv + q + http
@@ -434,7 +440,7 @@ def plot_ttft_figure(request_results: list[dict], out_path: Path) -> None:
         if q >= 18:
             ax_right.text(idx, srv + q / 2, f"{q:.1f}", ha="center", va="center", fontsize=9.0, color="#FFFFFF", fontweight="bold")
 
-    ax_right.set_title("B. Same request (Chat 4, Turn 6) across 3 settings", fontsize=11.5, fontweight="bold", color=TEXT_COLOR, loc="left", pad=10)
+    ax_right.set_title("B. Same request (Chat 4, Turn 6, Run 1 of 3)", fontsize=11.5, fontweight="bold", color=TEXT_COLOR, loc="left", pad=10)
     ax_right.set_ylabel("Client TTFT (ms)", fontsize=10, color=TEXT_COLOR)
     ax_right.set_xticks(x)
     ax_right.set_xticklabels(labels, fontsize=8.8, color=TEXT_COLOR)
