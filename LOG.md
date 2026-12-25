@@ -6,6 +6,12 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 
 ---
 
+## 2026-12-25
+
+### 13:49 JST - Redrew the figures
+
+- Replaced the 2 matplotlib figures with the 3 now in the write-up. [scripts/draw_figures.py](scripts/draw_figures.py) draws them with Chrome and stops if a plotted value no longer matches the write-up. [scripts/analyze_results.py](scripts/analyze_results.py) still regenerates everything.
+
 ## 2026-12-23
 
 ### 12:06 JST - Published the write-up and fixed what the fact-check caught
@@ -23,7 +29,7 @@ I'm keeping this somewhere between a changelog and a lab notebook. The idea is t
 - On Roomy `14.0 GiB` (`131,072` slots), nothing got evicted. Every chat kept 100% of its reusable prefix through Turn 10 (`6,256 / 6,256`) and held a `4.96x` median server TTFT speedup (`26.50 ms` ON vs `131.40 ms` OFF; client TTFT `48.38 ms` vs `172.20 ms`; max queue wait `0.03 ms`). On Tight `7.0 GiB`, Cache ON tracked Roomy through Round 5, then jumped `3.8x` in median server TTFT in 1 round (`21.39 -> 81.57 ms` at Round 6; max queue wait `0.04 -> 93.21 ms`) and matched Cache OFF and the forced-miss control from Round 7 through Turn 10 (`131.32 ms` Tight ON vs `131.38 ms` Tight OFF and `131.38 ms` forced-miss; max queue wait `192.78 ms`). All `4.96x` of the speedup disappeared while `preemptions` stayed `0`, because 4 active Turn 10 chats only lock `27,136` of `65,536` slots.
 - Looking at 1 concrete request (`session_04`, Turn 6, `4,608` prompt tokens, Repeat 1) makes the prefill-plus-queue split clear. On Roomy ON ([L1044](results/multi_chat_a100_40gb_r3/results.jsonl#L1044)), all `4,208` cached tokens survived (`21.61 ms` server TTFT, `0.02 ms` queue wait, `50.30 ms` client TTFT). On Tight ON ([L84](results/multi_chat_a100_40gb_r3/results.jsonl#L84)), `72%` of its prefix was already evicted (`1,168 / 4,208` left), pushing server TTFT to `87.92 ms`, queue wait to `35.20 ms`, and client TTFT to `158.09 ms` (reproducing within `< 1 ms` across all 3 fresh runs), compared with `96.24 ms` server TTFT, `91.33 ms` queue wait, and `217.82 ms` client TTFT on Tight OFF ([L244](results/multi_chat_a100_40gb_r3/results.jsonl#L244)).
 - `verify_run` caught 1 live `bfloat16` batching flip across all 13 arms on `session_02` Turn 1 (`39d0997af5f1` whenever it ran solo at `26--28 ms` server TTFT vs `1a26d3148c1e` whenever it batched with other prompts at `53--63 ms`, cascading into `prompt_mismatches` on `session_02` Turns 2 to 10). Because the runner chains each server's live reply instead of pasting pre-recorded text, Roomy still kept 100% cache reuse through Turn 10 on `session_02` ([L1746](results/multi_chat_a100_40gb_r3/results.jsonl#L1746)).
-- Built [scripts/analyze_results.py](scripts/analyze_results.py) (<3 Neon thanks for this) to print the round-by-round summary tables and generate [01_eviction_heatmap_and_curve.png](results/multi_chat_a100_40gb_r3/figures/01_eviction_heatmap_and_curve.png) and [02_ttft_breakdown_tight_vs_roomy.png](results/multi_chat_a100_40gb_r3/figures/02_ttft_breakdown_tight_vs_roomy.png), and updated [README.md](README.md) and `ROADMAP.md`.
+- Built [scripts/analyze_results.py](scripts/analyze_results.py) (<3 Neon thanks for this) to print the round-by-round summary tables and generate [01_eviction_heatmap_and_curve.png](results/multi_chat_a100_40gb_r3/figures/01_eviction_heatmap_and_curve.png) and `02_ttft_breakdown_tight_vs_roomy.png`, and updated [README.md](README.md) and `ROADMAP.md`.
 
 ## 2026-12-04
 
