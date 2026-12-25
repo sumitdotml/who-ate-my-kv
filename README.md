@@ -40,7 +40,7 @@ uv run python -m scripts.build_prompts --self-test
 uv run python -m scripts.run_multi_chat --self-test
 ```
 
-Can also regenerate the summary tables and both figures from the committed A100-40GB logs.
+Can also regenerate the summary tables and figures from the committed A100-40GB logs. Drawing the figures needs Chrome.
 
 ```bash
 uv run python -m scripts.analyze_results

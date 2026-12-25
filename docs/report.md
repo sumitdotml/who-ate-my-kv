@@ -1,6 +1,6 @@
 # When LRU Eviction Cancels Out vLLM Prefix Caching
 
-This is the markdown source. The published version, with margin notes and a third figure, is at [sumit.ml/research/vllm-prefix-cache-eviction](https://sumit.ml/research/vllm-prefix-cache-eviction/).
+This is the markdown source. The published version, with margin notes and 2 more figures, is at [sumit.ml/research/vllm-prefix-cache-eviction](https://sumit.ml/research/vllm-prefix-cache-eviction/).
 
 ## TL;DR (kinda)
 
@@ -135,7 +135,7 @@ And preemptions continue to stay `0` everywhere in my experiment, because 4 para
 
 ## 5. Why time to first token slows down
 
-![TTFT speedup collapse and queue wait breakdown](../results/multi_chat_a100_40gb_r3/figures/02_ttft_breakdown_tight_vs_roomy.png)
+![TTFT speedup collapse and queue wait breakdown](../results/multi_chat_a100_40gb_r3/figures/03_ttft_breakdown_tight_vs_roomy.png)
 
 If we take a look at this diagram, the total uncached tokens that vLLM had to compute per round on Tight ON in the first run were the following (`8.2x` jump from Round 5 to Round 6):
 
