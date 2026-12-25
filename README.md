@@ -55,3 +55,9 @@ uv run modal run scripts/run_modal.py \
   --args "--budget both --repeats 3 --forced-miss" \
   --run-name multi_chat_a100_40gb_r3
 ```
+
+---
+
+## 4. License
+
+This repository's original code, documentation, and results are licensed under the [MIT License](LICENSE). The 2 font files in [scripts/fonts/](scripts/fonts/) stay under the SIL Open Font License. Please see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream attributions and license labels.
