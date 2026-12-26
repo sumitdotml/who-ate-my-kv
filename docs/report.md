@@ -197,7 +197,7 @@ And just like I was fearing, on Chat 2 Turn 1 (`session_02`) in both the Tight a
 
 This test's scope was narrow. It used 1 small model (`Qwen3-0.6B`), 1 GPU (`A100-SXM4-40GB`), default LRU eviction with `vllm==0.34.0` pinned, `max_in_flight=4` (at most 4 chats in flight at a time), and 3 repeats.
 
-Also, an important caveat on the return order was the fact that all 16 chats took their turns in the exact same order (`Chat 1 -> 2 -> ... -> 16 -> 1`). That meant that without fail, the chat that sat idle the longest was always going to be the very next chat to come back. That is the worst possible access pattern for LRU eviction, which is why we could clearly see reuse drop all the way to `0%` instead of keeping a hot subset cached.
+Also, an important caveat on the return order was the fact that all 16 chats took their turns in the exact same order (`Chat 1 -> 2 -> ... -> 16 -> 1`). That meant that without fail, the chat that sat idle the longest was always going to be the very next chat to come back. That is the worst possible access pattern for LRU eviction ([Sharma, 2026](#references)), which is why we could clearly see reuse drop all the way to `0%` instead of keeping a hot subset cached.
 
 From here onward, what I would like to test next:
 
@@ -215,11 +215,26 @@ I had originally planned to use a Colab A100 because I got the Gemini subscripti
 
 ---
 
+## Related work
+
+Here is some related work I found while doing further reading after the project.
+
+- "The Agent Memory Wall: Measuring and Managing the GPU Energy of KV Caches for AI Agents" ([Sharma, 2026](#references))
+- "Serving Agentic Robot Fleets: Workload Characterization, KV-Cache Thrashing, and Admission Control" ([He, 2026](#references))
+- "PrefixBench-H100: Characterizing Prefix Reuse and Time-to-First-Token in H100 LLM Serving" ([Shewale et al., 2026](#references))
+- "Welcome, Heterogeneous Intelligence" ([Callosum, 2026](#references))
+
+---
+
 ## References
 
 - Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E., Zhang, H., and Stoica, I. (2023). [Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180). _Proceedings of the 29th Symposium on Operating Systems Principles (SOSP 2023)_.
 - vLLM Team (v0.34.0). [Automatic Prefix Caching](https://docs.vllm.ai/en/v0.34.0/design/prefix_caching/). _vLLM documentation_.
 - Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C., Huang, C., Lv, C., and others (2025). [Qwen3 Technical Report](https://arxiv.org/abs/2505.09388). _arXiv preprint arXiv:2505.09388_.
+- Sharma, B. B. (2026). [The Agent Memory Wall: Measuring and Managing the GPU Energy of KV Caches for AI Agents](https://doi.org/10.5281/zenodo.24146466). _Zenodo preprint_.
+- He, S. (2026). [Serving Agentic Robot Fleets: Workload Characterization, KV-Cache Thrashing, and Admission Control](https://arxiv.org/abs/2611.01404). _arXiv preprint arXiv:2611.01404_.
+- Shewale, O., Kumar, D., and Yadav, D. K. (2026). [PrefixBench-H100: Characterizing Prefix Reuse and Time-to-First-Token in H100 LLM Serving](https://arxiv.org/abs/2609.19657). _arXiv preprint arXiv:2609.19657_.
+- Callosum (2026). [Welcome, Heterogeneous Intelligence](https://www.callosum.com/blog/welcome-heterogeneous-intelligence). _Callosum blog_.
 
 ---
 
